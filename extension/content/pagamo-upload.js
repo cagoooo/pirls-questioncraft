@@ -57,7 +57,7 @@
   // 在這頁開一個看不見的題目總覽框（PaGamO 允許同網站嵌入：X-Frame-Options SAMEORIGIN）；按下上傳後才讀到的不算數。
   let clickAt = 0;
   const baseline = newestQuestionId().then((id) => (clickAt ? null : id)).catch(() => null);
-  const manual = `檔案「<b>${esc(p.name)}</b>」已經下載到電腦，可以自己選題型「<b>${esc(p.typeLabel)}</b>」，再把檔案拖進上傳區。`;
+  const manual = `檔案「<b>${esc(p.downloadedName || p.name)}</b>」已經下載到電腦，可以自己選題型「<b>${esc(p.typeLabel)}</b>」，再把檔案拖進上傳區。`;
 
   try {
     // 1. 選題型

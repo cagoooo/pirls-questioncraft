@@ -878,14 +878,20 @@ function toBase64(u8) {
 }
 
 // 下載備份 → 存好要上傳的檔案 → 背景程式打開 PaGamO 批量上傳頁並自動放檔
+let sending = false;
 async function sendToPagamo(group) {
+  if (sending) return; // 0.10.12：連按只送一次，避免下載兩份、開兩個分頁、傳出重複題組
+  sending = true;
+  const btns = [$('sendGroup'), $('sendChoice')];
+  btns.forEach((b) => { b.disabled = true; });
+  setTimeout(() => { sending = false; btns.forEach((b) => { b.disabled = false; }); }, 5000);
   const r = await exportFile(group, { quiet: true });
   if (!r) return;
   try {
     const bytes = new Uint8Array(globalThis.PirlsPagamo.toBytes(draft.data, r.opts));
     await chrome.storage.local.set({
       pagamoPending: {
-        name: r.xlsxName, base64: toBase64(bytes), group, typeLabel: group ? '題組' : '選擇題', ts: Date.now(),
+        name: r.xlsxName, downloadedName: r.name, base64: toBase64(bytes), group, typeLabel: group ? '題組' : '選擇題', ts: Date.now(),
         media: r.media.map((m) => ({ name: m.name, type: m.type, base64: toBase64(m.bytes) })),
         mediaLabel: draft.source === 'video' ? '影片封面圖' : '文章附圖',
         // 上傳後到「題目總覽」用來找出剛上傳的題目：題組比對標題，選擇題比對題幹
@@ -1005,6 +1011,10 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (changes[KEYS.video] && JSON.stringify(changes[KEYS.video].newValue ?? null) !== JSON.stringify(videoSrc)) {
     videoSrc = changes[KEYS.video].newValue ?? null;
     renderVideoSource();
+  }
+  // 0.10.12：新素材進來就收起舊的黃色警告（例如先前那頁讀不到全文），免得老師以為又失敗了
+  if ((changes[KEYS.text]?.newValue || changes[KEYS.shots]?.newValue?.length || changes[KEYS.video]?.newValue) && !changes.lastNotice?.newValue) {
+    $('pageNotice').classList.add('hidden');
   }
   if (changes.lastNotice?.newValue) showNotice(changes.lastNotice.newValue);
   if (changes[KEYS.settings]) {

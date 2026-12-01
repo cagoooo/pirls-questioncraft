@@ -22,7 +22,8 @@ function friendlyError(status, detail) {
   if (status === 429 && /video|youtube/i.test(d)) return '今天的免費影片額度可能用完了（每天最多 8 小時影片），明天會自動恢復；也可以只選影片的一段再試。';
   if (status === 401 || status === 403) return '金鑰沒有使用權限：可能被停用、刪除，或限制了不能用 Gemini。請到 Google AI Studio 檢查。';
   if (status === 404) return '這個 AI 模型已停用或不存在：請到「設定」按「測試金鑰」，自動換成可用的模型。';
-  if (status === 429) return '免費額度暫時用完：請等一分鐘再試；若一直出現，可能已達今天的上限，明天會自動恢復。';
+  if (status === 429 && /limit:\s*0\b/i.test(d)) return '這把金鑰沒有免費額度（常見於用學校信箱申請的金鑰）：請登出學校帳號，改用個人 Gmail 到 Google AI Studio 重新申請金鑰，再貼到「設定」。';
+  if (status === 429) return '免費額度暫時用完：請等一分鐘再試；若一直出現，可能已達今天的上限，明天會自動恢復。（剛申請的金鑰就出現這個訊息，多半是用學校信箱申請的，請改用個人 Gmail 重新申請。）';
   if (status === 413) return '圖片太大或太多張：請減少截圖張數再試。';
   if (status >= 500) return 'Google 的 AI 伺服器忙碌中，請稍後再試。';
   return `Gemini 回傳錯誤（${status}）：${d.slice(0, 200)}`;
@@ -82,6 +83,8 @@ export const sortModels = (ids) => [...ids].filter((id) => id.startsWith('gemini
 /** 舊版預設的模型若不是老師自己選的，升級後改成目前的預設（最快的）。回傳新模型或 null。 */
 export function upgradeDefaultModel(settings) {
   if (!settings?.apiKey || settings.modelChosenByUser || !settings.models?.length) return null;
+  // 0.10.12：設定頁測試金鑰時實際呼叫成功的模型，不要再換回清單第 1 個（第 1 個可能剛好沒額度）
+  if (settings.modelTested && settings.modelTested === settings.model) return null;
   const best = sortModels(settings.models)[0];
   return best && best !== settings.model ? best : null;
 }
@@ -294,14 +297,26 @@ async function generateFromSource({ key, model, images = [], text = '', video = 
     });
     let json;
     try {
-      json = await request();
+      try {
+        json = await request();
+      } catch (e) {
+        // 少數模型不接受完整的格式規定 → 改用一般 JSON 模式再試一次（內容一樣會由 checkResult 把關）
+        if (!useSchema || e.status !== 400 || /api key|API_KEY/i.test(e.detail ?? '')) throw e;
+        useSchema = false;
+        json = await request();
+      }
     } catch (e) {
-      // 少數模型不接受完整的格式規定 → 改用一般 JSON 模式再試一次（內容一樣會由 checkResult 把關）
-      if (!useSchema || e.status !== 400 || /api key|API_KEY/i.test(e.detail ?? '')) throw e;
-      useSchema = false;
-      json = await request();
+      // 0.10.12：重新出題時遇到額度、忙碌或逾時，第一次可用的題目不要丟掉（警告照樣顯示給老師）
+      if (last && !last.fatal.length) return last;
+      throw e;
     }
-    const data = normalize(parseCandidate(json));
+    let data;
+    try {
+      data = normalize(parseCandidate(json));
+    } catch (e) {
+      if (last && !last.fatal.length) return last; // 0.10.12：重出的格式壞掉，退回第一次可用的題目
+      throw e;
+    }
     if (isText) data.articleContent = text; // 與網站相同：文字模式一律保留老師提供的原文
     if (video) data.articleContent = ensureParagraphs(data.articleContent); // 影片摘要也要分段
     data.questions.sort((a, b) => (ORDER[a.pirlsLevel] ?? 9) - (ORDER[b.pirlsLevel] ?? 9));

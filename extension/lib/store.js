@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   apiKey: '',
   model: '',
   models: [],
+  modelTested: '', // 設定頁測試金鑰時，實際呼叫成功的模型（0.10.12）
   modelChosenByUser: false, // 老師自己在設定頁改過模型才是 true；否則升級時會換成新的預設
   subject: '閱讀素養題組',
   book: '',            // 空白＝自動用目前學期（例：115上）
