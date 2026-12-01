@@ -27,7 +27,7 @@ export function renderFooter() {
     <div class="wrap footer-promo">
       <a class="akai-promo" href="${AKAI_URL}" target="_blank" rel="noopener noreferrer">
         <span class="ap-icon" aria-hidden="true">🧰</span>
-        <span class="ap-text"><strong>阿凱老師・教育科技創新專區</strong><small>130+ 款老師自己做的免費教學工具：課堂互動、閱讀出題、班級經營都找得到</small></span>
+        <span class="ap-text"><strong>阿凱老師・教育科技創新專區</strong><small>140+ 款老師自己做的免費教學工具：課堂互動、閱讀出題、班級經營都找得到</small></span>
         <span class="ap-go">去逛逛 →</span>
       </a>
     </div>
