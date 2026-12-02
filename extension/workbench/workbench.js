@@ -480,6 +480,7 @@ function showKeyNeeded() {
   el.className = 'gen-status key-card';
   el.replaceChildren(icon, body);
   el.classList.remove('hidden');
+  el.scrollIntoView({ behavior: smoothScroll(), block: 'start', inline: 'nearest' });
   let left = 5;
   const tick = () => { count.textContent = `${left} 秒後自動打開設定頁…`; };
   tick();
