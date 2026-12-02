@@ -442,9 +442,52 @@ document.querySelectorAll('input[name=qmode],input[name=lmode]').forEach((r) => 
 
 function setStatus(kind, html) {
   const el = $('genStatus');
+  clearKeyCountdown();
   el.className = `gen-status ${kind === 'error' ? 'error' : ''}`;
-  el.innerHTML = html;
+  el.innerHTML = html.startsWith('<span') ? html : `<span class="msg">${html}</span>`;
   el.classList.remove('hidden');
+}
+
+// ---------- 還沒設定金鑰：提示卡＋倒數自動打開設定頁（0.10.14） ----------
+var keyTimer = null;
+function clearKeyCountdown() {
+  if (keyTimer) { clearInterval(keyTimer); keyTimer = null; }
+}
+function goOptions() {
+  clearKeyCountdown();
+  chrome.runtime.openOptionsPage();
+}
+function showKeyNeeded() {
+  const el = $('genStatus');
+  clearKeyCountdown();
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const icon = mk('div', 'kc-icon', '🔑');
+  icon.setAttribute('aria-hidden', 'true');
+  const body = mk('div', 'kc-body');
+  const title = mk('div', 'kc-title', '還差一步：先設定 Gemini 金鑰');
+  const desc = mk('div', 'kc-desc', '到設定頁貼上自己的免費金鑰，按「💾 儲存並測試」，回來就能出題（申請金鑰請用個人 Gmail）');
+  const count = mk('div', 'kc-count');
+  count.setAttribute('aria-live', 'polite');
+  const btns = mk('div', 'kc-btns');
+  const go = mk('button', 'btn primary kc-go', '⚙️ 立即前往設定頁');
+  go.type = 'button';
+  go.addEventListener('click', goOptions);
+  const stay = mk('button', 'btn kc-stay', '先不要');
+  stay.type = 'button';
+  stay.addEventListener('click', () => { clearKeyCountdown(); count.textContent = '已取消自動跳轉，準備好再按「立即前往設定頁」'; stay.remove(); });
+  btns.append(go, stay);
+  body.append(title, desc, count, btns);
+  el.className = 'gen-status key-card';
+  el.replaceChildren(icon, body);
+  el.classList.remove('hidden');
+  let left = 5;
+  const tick = () => { count.textContent = `${left} 秒後自動打開設定頁…`; };
+  tick();
+  keyTimer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) { goOptions(); count.textContent = '已打開設定頁（在新分頁）'; stay.remove(); return; }
+    tick();
+  }, 1000);
 }
 
 // ---------- 出題中：右側進度面板 ----------
@@ -526,7 +569,7 @@ $('generate').addEventListener('click', async () => {
   settings = await getSettings();
   if (!settings.apiKey || !settings.model) {
     renderKeyBanner();
-    return setStatus('error', '⚠️ 還沒設定 Gemini 金鑰。請先到 <a href="../options/options.html">設定頁</a> 貼上金鑰並按「儲存並測試」。');
+    return showKeyNeeded();
   }
   const questionMode = document.querySelector('input[name=qmode]:checked').value;
   const languageMode = document.querySelector('input[name=lmode]:checked').value;
@@ -1020,6 +1063,9 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (changes[KEYS.settings]) {
     settings = await getSettings();
     renderKeyBanner();
+    if (settings.apiKey && settings.model && $('genStatus').classList.contains('key-card')) {
+      setStatus('', '✅ 金鑰設定好了！按「開始出題」就可以開始');
+    }
   }
 });
 
