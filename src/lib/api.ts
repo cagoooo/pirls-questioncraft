@@ -96,7 +96,7 @@ async function getJSON<T>(
   return (json as any) as T;
 }
 
-export type GradeId = '1' | '2' | '3' | '4' | '5' | '6';
+export type GradeId = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';
 
 /** v0.4.4：題數（5 題快速版／8 題標準／10 題延伸） */
 export type QuestionMode = '5-questions' | '8-questions' | '10-questions';
@@ -105,7 +105,7 @@ export interface GenerateFromImagesArgs {
   photoDataUris: string[];
   questionMode: QuestionMode;
   languageMode: 'zh-TW' | 'en';
-  /** 依年級改寫：'1'～'6'；不傳就照原文出題 */
+  /** 依年級改寫：'1'～'9'（7～9 是國中）；不傳就照原文出題 */
   grade?: GradeId;
   /** B.4: Cloudflare Turnstile token，由 <Turnstile> widget 產出 */
   turnstileToken?: string;
@@ -115,7 +115,7 @@ export interface GenerateFromTextArgs {
   text: string;
   questionMode: QuestionMode;
   languageMode: 'zh-TW' | 'en';
-  /** 依年級改寫：'1'～'6'；不傳就照原文出題 */
+  /** 依年級改寫：'1'～'9'（7～9 是國中）；不傳就照原文出題 */
   grade?: GradeId;
   /** B.4: Cloudflare Turnstile token */
   turnstileToken?: string;

@@ -32,7 +32,17 @@ async function init() {
   renderTextMeta(store[KEYS.text]);
   (document.querySelector(`input[name=qmode][value="${settings.questionMode}"]`) ?? document.querySelector('input[name=qmode][value="8-questions"]')).checked = true;
   document.querySelector(`input[name=lmode][value="${settings.languageMode}"]`).checked = true;
-  for (const g of GRADE_LEVELS) $('gradeSel').add(new Option(g.label, g.id));
+  // 依學習階段分組（國小 1～6、國中 7～9）
+  const groups = {};
+  for (const g of GRADE_LEVELS) {
+    const stage = g.stage || '國小';
+    if (!groups[stage]) {
+      groups[stage] = document.createElement('optgroup');
+      groups[stage].label = stage;
+      $('gradeSel').append(groups[stage]);
+    }
+    groups[stage].append(new Option(g.stage === '國中' ? `${g.label}（${g.short.split('・')[0]}）` : g.label, g.id));
+  }
   $('gradeSel').value = gradeOf(settings.grade) ? settings.grade : '';
   renderGradeHint();
   document.querySelector(`input[name=optorder][value="${settings.randomOptions === false ? 'fixed' : 'random'}"]`).checked = true;

@@ -237,7 +237,7 @@ export async function rewriteForGrade({ key, model, images = [], text = '', grad
 
 /**
  * 出題。images: [{ mimeType, base64 }]；或 text: 文章。
- * grade（'1'～'6'）：先依年級改寫文章，再用改寫後的文章依同一個年級出題。
+ * grade（'1'～'9'，7～9 是國中）：先依年級改寫文章，再用改寫後的文章依同一個年級出題。
  * 回傳 { data, warnings, model, grade, originalTitle }。
  */
 export async function generateQuestions({ key, model, images = [], text = '', video = null, questionMode, languageMode, grade = '', onStatus }) {

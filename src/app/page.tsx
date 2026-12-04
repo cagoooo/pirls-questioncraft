@@ -1213,9 +1213,9 @@ function GradeCard({
   disabled?: boolean;
 }) {
   const selected = GRADE_LEVELS.find((g) => g.id === value);
-  const options: { id: GradeId | ''; t: string }[] = [
+  const options: { id: GradeId | ''; t: string; sub?: string }[] = [
     { id: '', t: '原文' },
-    ...GRADE_LEVELS.map((g) => ({ id: g.id as GradeId, t: g.label })),
+    ...GRADE_LEVELS.map((g) => ({ id: g.id as GradeId, t: g.label, sub: g.stage === '國中' ? g.short.split('・')[0] : '' })),
   ];
   return (
     <NeoCard className="p-5">
@@ -1226,7 +1226,7 @@ function GradeCard({
           <div className="font-extrabold text-[1.125rem]">適讀年級</div>
         </div>
       </div>
-      <div className="grid grid-cols-4 gap-2 mt-3.5" role="radiogroup" aria-label="適讀年級">
+      <div className="grid grid-cols-5 gap-2 mt-3.5" role="radiogroup" aria-label="適讀年級">
         {options.map((o) => {
           const on = value === o.id;
           return (
@@ -1244,6 +1244,7 @@ function GradeCard({
               )}
             >
               {o.t}
+              {o.sub && <span className={cn('block text-[0.75rem] font-semibold', on ? 'text-cream/80' : 'text-muted-foreground')}>{o.sub}</span>}
             </button>
           );
         })}

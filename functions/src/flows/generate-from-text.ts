@@ -8,7 +8,7 @@ const InputSchema = z.object({
   text: z.string(),
   questionMode: z.enum(['5-questions', '8-questions', '10-questions']),
   languageMode: z.enum(['zh-TW', 'en']),
-  grade: z.enum(['1', '2', '3', '4', '5', '6']).optional(),
+  grade: z.enum(['1', '2', '3', '4', '5', '6', '7', '8', '9']).optional(),
 });
 
 const PirlsQuestionSchema = z.object({

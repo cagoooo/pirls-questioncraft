@@ -6,7 +6,7 @@ import { z } from 'genkit';
 import { ai } from '../genkit';
 import GRADE_LEVELS from './grade-levels.json';
 
-export const GRADE_IDS = ['1', '2', '3', '4', '5', '6'] as const;
+export const GRADE_IDS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 export type GradeId = (typeof GRADE_IDS)[number];
 
 export function isGradeId(v: unknown): v is GradeId {
@@ -17,6 +17,8 @@ export function gradeInfo(id: GradeId) {
   const g = GRADE_LEVELS.find((x) => x.id === id)!;
   return {
     gradeLabel: g.label,
+    // 七到九年級（國中）改用國中國文老師的角色（2026-12-04）
+    teacherRole: g.stage === '國中' ? '國中國文老師' : '國小國語文老師',
     gradeRewriteGuide: g.rewrite.map((l) => `- ${l}`).join('\n'),
     gradeQuestionGuide: g.questions.map((l) => `- ${l}`).join('\n'),
   };
@@ -46,7 +48,7 @@ const textRewritePrompt = ai.definePrompt({
 
 ---
 
-你是國小國語文老師，擅長把文章改寫成適合不同年級學生閱讀的版本。
+你是{{teacherRole}}，擅長把文章改寫成適合不同年級學生閱讀的版本。
 
 請把上方 <ARTICLE> 標籤之間的文章，改寫成適合「{{gradeLabel}}」學生閱讀的版本。
 
@@ -59,7 +61,7 @@ const textRewritePrompt = ai.definePrompt({
 1. **只能改寫，不能編造**：保留原文的主題、主要人物、事件順序與重要事實；不可加入原文沒有的事實、人物、數字或結論。
 2. **長度跟著原文**：原文比建議字數短時，維持原本長度，不要為了湊字數增加內容；原文太長時，保留主線，刪去枝節。
 3. **一定要分段**：依內容分成數段，每段 2～4 句；articleContent 裡段落之間要放一個空白行（兩個換行字元）。不要加標題符號、項目符號、括號註解或改寫說明。
-4. **語言**：原文是中文就用繁體中文（台灣常用語彙）改寫；原文是英文就用英文改寫，字彙與句型配合年級降低難度。
+4. **語言**：原文是中文就用繁體中文（台灣常用語彙）改寫；原文是英文就用英文改寫，字彙與句型配合年級調整難度。
 5. **title**：沿用原文的標題；原文沒有標題時，取一個 15 字以內的標題。
 
 請輸出符合 schema 的 JSON 物件：title 是標題，articleContent 是改寫後的全文。
@@ -79,7 +81,7 @@ const imagesRewritePrompt = ai.definePrompt({
 
 ---
 
-你是國小國語文老師，擅長把文章改寫成適合不同年級學生閱讀的版本。
+你是{{teacherRole}}，擅長把文章改寫成適合不同年級學生閱讀的版本。
 
 請先仔細辨識上方圖片中的文章文字（略過頁首、頁尾、頁碼和廣告），再把這篇文章改寫成適合「{{gradeLabel}}」學生閱讀的版本。
 
@@ -92,7 +94,7 @@ const imagesRewritePrompt = ai.definePrompt({
 1. **只能改寫，不能編造**：保留原文的主題、主要人物、事件順序與重要事實；不可加入原文沒有的事實、人物、數字或結論。
 2. **長度跟著原文**：原文比建議字數短時，維持原本長度，不要為了湊字數增加內容；原文太長時，保留主線，刪去枝節。
 3. **一定要分段**：依內容分成數段，每段 2～4 句；articleContent 裡段落之間要放一個空白行（兩個換行字元）。不要加標題符號、項目符號、括號註解或改寫說明。
-4. **語言**：原文是中文就用繁體中文（台灣常用語彙）改寫；原文是英文就用英文改寫，字彙與句型配合年級降低難度。
+4. **語言**：原文是中文就用繁體中文（台灣常用語彙）改寫；原文是英文就用英文改寫，字彙與句型配合年級調整難度。
 5. **title**：沿用原文的標題；原文沒有標題時，取一個 15 字以內的標題。
 
 請輸出符合 schema 的 JSON 物件：title 是標題，articleContent 是改寫後的全文。

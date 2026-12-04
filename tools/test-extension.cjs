@@ -234,7 +234,10 @@ function backendLines(file) {
   const gradeFn = JSON.parse(fs.readFileSync(path.join(root, 'functions/src/flows/grade-levels.json'), 'utf8'));
   assert.equal(JSON.stringify(gradeFn), JSON.stringify(gradeSrc), 'functions 的年級標準和 src/lib/gradeLevels.json 不同，請執行 npm run sync:extension');
   assert.equal(JSON.stringify(prompt.GRADE_LEVELS), JSON.stringify(gradeSrc), '擴充套件的年級標準和 src/lib/gradeLevels.json 不同，請執行 npm run sync:extension');
-  assert.equal(gradeSrc.map((g) => g.id).join(','), '1,2,3,4,5,6');
+  assert.equal(gradeSrc.map((g) => g.id).join(','), '1,2,3,4,5,6,7,8,9');
+  for (const g of gradeSrc) assert.ok(['國小', '國中'].includes(g.stage), `年級 ${g.id} 少了 stage`);
+  assert.ok(prompt.rewritePrompt({ text: 'X', grade: '8' }).includes('你是國中國文老師'), '國中年級要用國中國文老師的角色');
+  assert.ok(prompt.rewritePrompt({ text: 'X', grade: '3' }).includes('你是國小國語文老師'));
   for (const g of gradeSrc) assert.ok(g.label && g.short && g.rewrite.length && g.questions.length, `年級 ${g.id} 資料不完整`);
   const rewriteAll = gradeSrc.flatMap((g) => [prompt.rewritePrompt({ text: 'X', grade: g.id }), prompt.rewritePrompt({ grade: g.id })]).join('\n');
   for (const line of backendLines('functions/src/flows/rewrite-for-grade.ts')) assert.ok(rewriteAll.includes(line), `改寫提示詞少了：${line}`);
@@ -248,7 +251,7 @@ function backendLines(file) {
   }
   assert.ok(!prompt.textPrompt({ text: 'X', questionMode: '8-questions', languageMode: 'zh-TW' }).includes('適讀年級'), '沒選年級時不可出現年級段落');
   assert.ok(!prompt.rewritePrompt({ grade: '2' }).includes('<ARTICLE>'), '圖片改寫不應有 ARTICLE 區塊');
-  assert.throws(() => prompt.rewritePrompt({ text: 'X', grade: '9' }));
+  assert.throws(() => prompt.rewritePrompt({ text: 'X', grade: '10' }));
   // 沒分段的改寫結果要自動分段；已分段的不動
   const blob = '學校後面有一塊長滿雜草的空地。那裡的雜草又高又亂，看起來很可怕。大家走過去的時候都沒有注意它。去年秋天，自然老師有一個很棒的好想法。他笑著說：「我們一起來種菜吧！」同學們戴上手套一起拔草。泥土裡有很多石頭，鋤頭常常卡住。過了兩個月，小白菜終於長大了。';
   const paras = prompt.ensureParagraphs(blob).split('\n\n');
