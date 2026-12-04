@@ -1226,7 +1226,7 @@ function GradeCard({
           <div className="font-extrabold text-[1.125rem]">適讀年級</div>
         </div>
       </div>
-      <div className="grid grid-cols-5 gap-2 mt-3.5" role="radiogroup" aria-label="適讀年級">
+      <div className="grid grid-cols-3 gap-2 mt-3.5" role="radiogroup" aria-label="適讀年級">
         {options.map((o) => {
           const on = value === o.id;
           return (
@@ -1238,7 +1238,9 @@ function GradeCard({
               onClick={() => onChange(o.id)}
               disabled={disabled}
               className={cn(
-                'rounded-[12px] px-1 py-2.5 text-[0.9375rem] font-bold transition-all',
+                'rounded-[12px] px-1 py-2.5 text-[0.9375rem] font-bold whitespace-nowrap transition-all',
+                // 原文單獨一列；下面三欄＝國小兩列、國中一列（2026-12-04 加七～九年級）
+                !o.id && 'col-span-3',
                 on ? 'bg-ink text-cream border-[2px] border-ink' : 'bg-card border-[1.5px] border-line hover:border-ink/50',
                 disabled && 'opacity-50 cursor-not-allowed'
               )}
