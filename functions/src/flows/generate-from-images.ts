@@ -1,7 +1,7 @@
 // 改寫自 src/ai/flows/generate-pirls-questions.ts，
 // 邏輯與 prompt 完全相同，只是搬到 Cloud Functions 內、不再是 Next Server Action。
 import type { TokenUsage } from '../quota-pool';
-import { z } from 'genkit';
+import { z } from 'zod';
 import { ai } from '../genkit';
 
 const InputSchema = z.object({

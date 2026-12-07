@@ -1,6 +1,6 @@
 // 改寫自 src/ai/flows/generate-pirls-questions-from-text.ts
 import type { TokenUsage } from '../quota-pool';
-import { z } from 'genkit';
+import { z } from 'zod';
 import { ai } from '../genkit';
 import { gradeInfo } from './rewrite-for-grade';
 

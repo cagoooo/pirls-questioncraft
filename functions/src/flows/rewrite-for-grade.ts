@@ -2,7 +2,7 @@
 // 再交給 generate-from-text 依同一個年級出題。
 // ⚠️ 修改這裡的提示詞時，記得同步改擴充套件的 extension/lib/prompt.js（npm test 會檢查）。
 import type { TokenUsage } from '../quota-pool';
-import { z } from 'genkit';
+import { z } from 'zod';
 import { ai } from '../genkit';
 import GRADE_LEVELS from './grade-levels.json';
 

@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: functions/package-lock.json
 
@@ -37,7 +37,7 @@ jobs:
 
       - name: Privacy and prompt guard tests
         working-directory: functions
-        run: node --test test/privacy.test.cjs test/prompt-explanation.test.cjs
+        run: node --test test/privacy.test.cjs test/prompt-explanation.test.cjs test/gemini-sdk.test.cjs
 
       - name: List functions to deploy (named deploy only)
         id: fns
