@@ -75,7 +75,7 @@ document.querySelector('button[type=submit]').addEventListener('click', () => {
   }, 800);
 });
 </script></body></html>"""
-pagamo_state = {"logged_in": True, "overview_title": "", "old_title": "", "fail": False}
+pagamo_state = {"logged_in": True, "overview_title": "", "old_title": "", "fail": False, "no_permission": False}
 # 模擬「題目總覽」（2026-11-15 偵察：每題一張 .ant-card，含「ID 數字」與標題）
 def fake_overview():
     cards = "".join(f'<div class="ant-card"><div class="ant-card-body"><div>ID {i}</div><div>{t}</div><span>題組</span></div></div>'
@@ -108,6 +108,8 @@ def pagamo_route(route):
         if not pagamo_state["logged_in"]:
             return route.fulfill(status=302, headers={"Location": "https://www.pagamo.org/sign_in"})
         body = FAKE_PAGAMO_BATCH.replace("<body>", "<body><script>window.__fail = true</script>") if pagamo_state["fail"] else FAKE_PAGAMO_BATCH
+        if pagamo_state["no_permission"]:
+            body = "<!doctype html><meta charset=utf-8><title>PaGamO</title><body><h1>沒有權限</h1>"
         return route.fulfill(body=body, content_type="text/html; charset=utf-8")
     if "sign_in" in url:
         return route.fulfill(body="<!doctype html><meta charset=utf-8><title>登入</title><h1>請登入</h1>", content_type="text/html; charset=utf-8")
@@ -780,6 +782,18 @@ with sync_playwright() as p:
     check("PaGamO 回報錯誤時顯示原因、不跳頁", "檔案格式錯誤" in fb and "add_questions/batch" in pg_fail.url, fb[:120])
     pg_fail.close()
     pagamo_state["fail"] = False
+    # 沒有教師權限（頁面沒有題型與上傳區）：提示去開通，附官方說明連結
+    pg_noperm = ctx.new_page()
+    pg_noperm.goto("https://www.pagamo.org/api/teacher_console/questions/add_questions/batch")
+    pagamo_state["no_permission"] = True
+    with bench.expect_download():
+        bench.click("#sendGroup")
+    pg_noperm.wait_for_function("(document.querySelector('[data-pirls-pagamo]')?.shadowRoot?.textContent || '').includes('自動放檔沒有完成')", timeout=40000)
+    np_text = pg_noperm.evaluate("document.querySelector('[data-pirls-pagamo]').shadowRoot.textContent")
+    np_link = pg_noperm.evaluate("document.querySelector('[data-pirls-pagamo]').shadowRoot.querySelector('a')?.href || ''")
+    check("沒有上傳區時提示確認教師權限並附開通說明", "教師權限" in np_text and np_link.startswith("https://helpcenter.pagamo.org/tc/"), np_text[:160])
+    pg_noperm.close()
+    pagamo_state["no_permission"] = False
     check("工作台在匯出區顯示說明", "PaGamO 批量上傳頁" in bench.inner_text("#exportOk"), bench.inner_text("#exportOk"))
 
     # 18. 還沒登入：先提示登入；登入後回到 PaGamO 首頁會自動帶到批量上傳並放好「選擇題」檔

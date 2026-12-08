@@ -279,8 +279,17 @@ function showLoginHint(stuck) {
     + 'font:15px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif;color:#3D2E1E;background:#FDF0D0;border:1.5px solid #3D2E1E;'
     + 'border-radius:16px;box-shadow:0 5px 0 #3D2E1E;padding:12px 16px;';
   box.textContent = stuck
-    ? '🔑 PIRLS 小幫手：好像還沒登入 PaGamO 教師帳號。請先登入，登入後會自動帶你到「批量上傳」並放好檔案（10 分鐘內有效）。'
+    ? '🔑 PIRLS 小幫手：一直進不了「批量上傳」。請確認已登入 PaGamO，而且這個帳號已開通教師權限；處理好後會自動帶你過去並放好檔案（10 分鐘內有效）。'
     : '🔑 PIRLS 小幫手：請先登入 PaGamO 教師帳號，登入後會自動帶你到「批量上傳」並放好檔案（10 分鐘內有效）。';
+  if (stuck) {
+    const link = document.createElement('a');
+    link.href = 'https://helpcenter.pagamo.org/tc/%E6%95%99%E5%B8%AB%E6%AC%8A%E9%99%90%E7%94%B3%E8%AB%8B%E9%96%8B%E9%80%9A';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = '教師權限開通說明';
+    link.style.cssText = 'margin-left:6px;color:#7A3E1E;font-weight:700;text-decoration:underline;';
+    box.append(link);
+  }
   document.documentElement.appendChild(box);
 }
 

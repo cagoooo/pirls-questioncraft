@@ -8,6 +8,9 @@
   const VALID_MS = 10 * 60 * 1000;
   const AUTO_SECONDS = 5; // 放好檔案後倒數幾秒自動按「上傳」
   const OVERVIEW_URL = 'https://www.pagamo.org/api/teacher_console/questions/overview';
+  // PaGamO 官方「教師權限申請開通」：帳號沒開通教師權限時，看不到批量上傳的題型與上傳區
+  const PERMISSION_URL = 'https://helpcenter.pagamo.org/tc/%E6%95%99%E5%B8%AB%E6%AC%8A%E9%99%90%E7%94%B3%E8%AB%8B%E9%96%8B%E9%80%9A';
+  const noUploadUi = (text) => Object.assign(new Error(text), { checkPermission: true });
   const pageText = () => document.body?.innerText || '';
   const count = (t, w) => t.split(w).length - 1;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -62,7 +65,7 @@
   try {
     // 1. 選題型
     const label = await waitFor(() => [...document.querySelectorAll('label.ant-radio-wrapper')].find((l) => l.textContent.trim() === p.typeLabel));
-    if (!label) throw new Error(`找不到「${p.typeLabel}」題型選項（PaGamO 頁面可能改版了）。`);
+    if (!label) throw noUploadUi(`找不到「${p.typeLabel}」題型選項。`);
     if (!label.classList.contains('ant-radio-wrapper-checked')) label.click();
     const picked = await waitFor(() => label.classList.contains('ant-radio-wrapper-checked'), 5000);
     if (!picked) throw new Error(`沒辦法選到「${p.typeLabel}」題型。`);
@@ -70,7 +73,7 @@
 
     // 2. 放入檔案（只放進欄位，不會上傳）
     const input = await waitFor(() => document.querySelector('input[type=file]'));
-    if (!input) throw new Error('找不到檔案上傳欄位。');
+    if (!input) throw noUploadUi('找不到檔案上傳欄位。');
     const toBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const dt = new DataTransfer();
     dt.items.add(new File([toBytes(p.base64)], p.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -187,7 +190,10 @@
       go();
     }
   } catch (e) {
-    show('err', `⚠️ 自動放檔沒有完成：${esc(e.message)}<br>${manual}`);
+    const hint = e.checkPermission
+      ? `<br>🔑 請先確認這個帳號<b>已開通 PaGamO 教師權限</b>，而且進的是您任教學段的世界（<a href="${PERMISSION_URL}" target="_blank" rel="noopener noreferrer">教師權限開通說明</a>）。權限沒問題的話，可能是 PaGamO 頁面改版了。`
+      : '';
+    show('err', `⚠️ 自動放檔沒有完成：${esc(e.message)}${hint}<br>${manual}`);
   } finally {
     window.__pirlsPagamoBusy = false;
   }
