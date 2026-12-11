@@ -14,7 +14,7 @@
     "deploy:firestore": "firebase deploy --only firestore",
     "generate:assets": "node tools/generate-assets.mjs",
     "generate:version": "node tools/generate-version.mjs",
-    "test": "node tools/test-platform-exports.cjs && node tools/test-extension.cjs",
+    "test": "node tools/test-platform-exports.cjs && node tools/test-extension.cjs && node tools/test-audio-recorder.cjs",
     "sync:extension": "node tools/sync-extension.cjs",
     "pack:extension": "node tools/pack-extension.mjs"
   },

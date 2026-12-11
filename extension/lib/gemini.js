@@ -55,6 +55,66 @@ async function call(path, { key, method = 'GET', body, timeout = TIMEOUT_MS } = 
   return json;
 }
 
+// 暫時性伺服器錯誤稍候重試兩次；額度、權限與其他錯誤立刻回報。
+async function retryTemporary(action, onRetry) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await action(); }
+    catch (e) {
+      if (!(e?.status >= 500 && e.status < 600) || attempt >= 2) throw e;
+      onRetry?.();
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
+}
+
+/** 使用老師自己的金鑰將音訊辨識為文字。 */
+export async function transcribeAudio({ key, model, mimeType, base64 }) {
+  if (!model) throw new GeminiError('請先到設定頁測試金鑰並選擇模型。');
+  const json = await call(`models/${model}:generateContent`, {
+    key, method: 'POST', timeout: 300_000,
+    body: { contents: [{ role: 'user', parts: [
+      { inline_data: { mime_type: mimeType, data: base64 } },
+      { text: '請將音訊中聽得見的語音完整轉成逐字稿，保留原本語言，中文使用繁體字與適當標點。無法辨識處標示「聽不清楚」，不要猜測或補充內容。只輸出逐字稿。' },
+    ] }] },
+  });
+  const candidate = json?.candidates?.[0];
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') throw new GeminiError(`音訊辨識未完成（${candidate.finishReason}），請縮短音訊後重試。`);
+  const text = (candidate?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  if (!text) throw new GeminiError('沒有辨識到語音，請確認音訊內容或更換檔案。');
+  return text;
+}
+
+/** 請 Gemini 直接讀取 YouTube 網址的聲音；不下載影片，也不依賴字幕。 */
+export async function transcribeYouTube({ key, model, video }) {
+  if (!model || !video?.id) throw new GeminiError('缺少 AI 模型或影片網址。');
+  const json = await call(`models/${model}:generateContent`, {
+    key, method: 'POST', timeout: 300_000,
+    body: { contents: [{ role: 'user', parts: [videoPart(video), {
+      text: '請依影片聲音完整轉錄這次提供的範圍，保留原本語言，中文使用繁體字和適當標點。只寫聽得見的語音，聽不清楚處標示「聽不清楚」，禁止根據標題或畫面猜測對話，不要摘要、翻譯或補充內容。若沒有可辨識的語音，只回覆「無法辨識語音」。',
+    }] }] },
+  });
+  const candidate = json?.candidates?.[0];
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') throw new GeminiError(`影片語音辨識未完成（${candidate.finishReason}），請縮小影片範圍後重試。`);
+  const text = (candidate?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  if (!text || text === '無法辨識語音') throw new GeminiError('AI 沒有成功辨識這部影片的語音，請換一段影片或稍後再試。');
+  return text;
+}
+
+/** 將已核對的逐字稿整理成繁體中文閱讀文章，逐字稿本身另行保存。 */
+export async function articleFromTranscript({ key, model, transcript, grade = '' }) {
+  if (!model || !transcript?.trim()) throw new GeminiError('請先設定模型並提供逐字稿。');
+  const level = gradeOf(grade);
+  const json = await call(`models/${model}:generateContent`, {
+    key, method: 'POST', timeout: 180_000,
+    body: { contents: [{ role: 'user', parts: [{ text: `請根據以下逐字稿整理一篇適合閱讀理解的繁體中文文章${level ? `，適合${level.label}閱讀` : ''}。逐字稿可能是其他語言，請譯成台灣常用繁體中文。保留原有事實、人物與事件順序，不得增加逐字稿沒有的資訊、猜測不清楚的內容，或把提問當作事實。將口語整理成通順、有段落的文章；只輸出文章，不加說明。\n\n<逐字稿>\n${transcript}\n</逐字稿>` }] }] },
+  });
+  const candidate = json?.candidates?.[0];
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') throw new GeminiError(`文章整理未完成（${candidate.finishReason}），請縮短逐字稿後重試。`);
+  const text = (candidate?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  if (!text) throw new GeminiError('AI 沒有產生文章，請再試一次。');
+  return text;
+}
+
 // ---------- 模型清單 ----------
 const EXCLUDE = /(tts|image|embedding|live|audio|robotics|computer-use|aqa|learnlm|gemma|vision|thinking-exp|native)/i;
 
@@ -199,6 +259,25 @@ const TEXT_SCHEMA = {
 
 const ORDER = Object.fromEntries(PIRLS_LEVELS.map((l, i) => [l, i]));
 
+// 不把 API 原始回覆或儲存例外直接顯示給使用者，避免帶出私密內容。
+// 仍保留原 Error、status 與 detail，讓呼叫端按需診斷。
+function markVideoFailure(error, stage, transcript = '', saved = false) {
+  const e = error instanceof Error ? error : new GeminiError('處理失敗。');
+  const code = Number.isInteger(e.status) && e.status >= 100 && e.status <= 599 ? e.status : null;
+  const labels = { video: '影片讀取', transcription: '影片語音辨識', save: '逐字稿儲存', article: '文章整理', questions: '出題' };
+  let guidance = '請稍後重試。';
+  if (stage === 'save') guidance = '無法將逐字稿儲存在本機，請檢查瀏覽器儲存空間。';
+  else if (code === 429) guidance = 'Google 回報額度或請求次數限制，請稍後再試。';
+  else if (code === 401 || code === 403) guidance = 'Google 拒絕這項請求，請檢查金鑰與影片的存取條件。';
+  else if (code === 404) guidance = 'Google 找不到目前選用的模型，請在設定頁測試金鑰。';
+  else if (code === 400 || code === 413) guidance = 'Google 無法處理這項請求，請檢查素材或縮短影片範圍。';
+  else if (code && code >= 500) guidance = 'Google 處理時發生伺服器錯誤，可稍後再試或縮短影片範圍。';
+  e.stage = stage;
+  if (transcript) e.videoTranscript = transcript;
+  e.message = `${labels[stage]}失敗${code ? `（HTTP ${code}）` : ''}：${guidance}${saved ? '逐字稿已保存，可以先下載。' : ''}`;
+  return e;
+}
+
 /**
  * 依年級改寫文章（對應網站後端 rewrite-for-grade）。images 或 text 擇一。
  * 回傳 { title, articleContent }。
@@ -224,10 +303,10 @@ export async function rewriteForGrade({ key, model, images = [], text = '', grad
   });
   let json;
   try {
-    json = await request(true);
+    json = await retryTemporary(() => request(true), () => onStatus?.('文章改寫暫時失敗，稍候自動重試…'));
   } catch (e) {
     if (e.status !== 400 || /api key|API_KEY/i.test(e.detail ?? '')) throw e;
-    json = await request(false);
+    json = await retryTemporary(() => request(false), () => onStatus?.('文章改寫暫時失敗，稍候自動重試…'));
   }
   const out = parseCandidate(json) ?? {};
   const articleContent = ensureParagraphs(out.articleContent);
@@ -240,10 +319,51 @@ export async function rewriteForGrade({ key, model, images = [], text = '', grad
  * grade（'1'～'9'，7～9 是國中）：先依年級改寫文章，再用改寫後的文章依同一個年級出題。
  * 回傳 { data, warnings, model, grade, originalTitle }。
  */
-export async function generateQuestions({ key, model, images = [], text = '', video = null, questionMode, languageMode, grade = '', onStatus }) {
+export async function generateQuestions({ key, model, availableModels = [], images = [], text = '', video = null, questionMode, languageMode, grade = '', onStatus, onVideoTranscript, onVideoArticle }) {
   if (!model) throw new GeminiError('還沒有選擇 AI 模型，請到「設定」按「測試金鑰」。');
   // 影片：一次看完影片、寫摘要、出題；年級直接寫進影片提示詞，不另外改寫
-  if (video) return generateFromSource({ key, model, video, questionMode, languageMode, grade, onStatus });
+  if (video) {
+    try {
+      return await generateFromSource({ key, model, video, questionMode, languageMode, grade, onStatus });
+    } catch (firstError) {
+      if (!(firstError?.status >= 500)) throw markVideoFailure(firstError, 'video');
+      // 伺服器 5xx 可能是暫時錯誤；只重試一次，避免無限重送或消耗過多額度。
+      onStatus?.('影片讀取暫時失敗，正在自動重試…');
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      try {
+        return await generateFromSource({ key, model, video, questionMode, languageMode, grade, onStatus });
+      } catch (retryError) {
+        if (!(retryError?.status >= 500)) throw markVideoFailure(retryError, 'video');
+        // 再試官方支援的網址輸入：先專注辨識語音，之後才整理文章與出題。
+        onStatus?.('正在直接辨識影片語音，再整理成閱讀文章…');
+        let transcript = '';
+        let stage = 'transcription';
+        let saved = false;
+        try {
+          let usedModel = model;
+          try {
+            transcript = await transcribeYouTube({ key, model: usedModel, video });
+          } catch (error) {
+            // 僅限 5xx，並從這把金鑰的模型清單選一個不同的 Flash；額度或權限錯誤不換模型。
+            const choices = Array.isArray(availableModels) ? sortModels(availableModels.filter(m => typeof m === 'string')) : [];
+            const flash = choices.filter(m => m !== model && /flash/i.test(m));
+            const alternative = flash.find(m => !/flash-lite/i.test(m)) || flash[0];
+            if (!(error?.status >= 500 && error.status < 600) || !alternative) throw error;
+            usedModel = alternative;
+            onStatus?.(`原模型無法讀取影片，正在改用 ${usedModel} 辨識語音…`);
+            transcript = await transcribeYouTube({ key, model: usedModel, video });
+          }
+          // 先讓呼叫端保存逐字稿；後續文章整理或出題出錯仍可取回。
+          stage = 'save';
+          if (onVideoTranscript) { await onVideoTranscript(transcript, video); saved = true; }
+          return await resumeVideoQuestions({ key, model: usedModel, transcript, questionMode, languageMode, grade, onStatus, onVideoArticle, saved });
+        } catch (fallbackError) {
+          if (fallbackError?.stage) throw fallbackError;
+          throw markVideoFailure(fallbackError, stage, transcript, saved);
+        }
+      }
+    }
+  }
   if (grade) {
     const rewritten = await rewriteForGrade({ key, model, images, text, grade, onStatus });
     const result = await generateFromSource({ key, model, text: rewritten.articleContent, questionMode, languageMode, grade, onStatus });
@@ -254,6 +374,25 @@ export async function generateQuestions({ key, model, images = [], text = '', vi
 }
 
 /** YouTube 影片的請求內容：file_data 放影片網址，片段用 video_metadata 的秒數。 */
+/** 從已保存的逐字稿或同一年級的文章接續，避免重新讀取影片。 */
+export async function resumeVideoQuestions({ key, model, transcript, article = '', questionMode, languageMode, grade = '', onStatus, onVideoArticle, saved = true }) {
+  if (!transcript?.trim()) throw new GeminiError('找不到可接續的逐字稿。');
+  let stage = 'article';
+  try {
+    if (!article) {
+      onStatus?.('正在根據已保存的逐字稿整理閱讀文章…');
+      article = await retryTemporary(() => articleFromTranscript({ key, model, transcript, grade }),
+        () => onStatus?.('文章整理暫時失敗，稍候自動重試…'));
+      await onVideoArticle?.(article, grade);
+    }
+    stage = 'questions';
+    const result = await generateFromSource({ key, model, text: article, questionMode, languageMode, grade, onStatus });
+    return { ...result, transcript, videoAudioFallback: true, warnings: [...result.warnings, '此題組由影片語音整理，未以畫面作為依據；請對照影片檢查辨識與文章。'] };
+  } catch (e) {
+    throw markVideoFailure(e, stage, transcript, saved);
+  }
+}
+
 export function videoPart({ id, start = null, end = null }) {
   const part = { file_data: { file_uri: canonicalUrl(id) } };
   const meta = {};
@@ -298,12 +437,12 @@ async function generateFromSource({ key, model, images = [], text = '', video = 
     let json;
     try {
       try {
-        json = await request();
+        json = video ? await request() : await retryTemporary(request, () => onStatus?.('出題暫時失敗，稍候自動重試…'));
       } catch (e) {
         // 少數模型不接受完整的格式規定 → 改用一般 JSON 模式再試一次（內容一樣會由 checkResult 把關）
         if (!useSchema || e.status !== 400 || /api key|API_KEY/i.test(e.detail ?? '')) throw e;
         useSchema = false;
-        json = await request();
+        json = video ? await request() : await retryTemporary(request, () => onStatus?.('出題暫時失敗，稍候自動重試…'));
       }
     } catch (e) {
       // 0.10.12：重新出題時遇到額度、忙碌或逾時，第一次可用的題目不要丟掉（警告照樣顯示給老師）

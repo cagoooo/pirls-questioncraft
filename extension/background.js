@@ -37,6 +37,7 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.target === 'audio-recorder') return false;
   (async () => {
     switch (msg?.type) {
       case 'START_CAPTURE':
@@ -45,6 +46,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return readFullPage(msg.tab ?? sender.tab);
       case 'USE_VIDEO':
         return useVideo(msg.tab ?? sender.tab);
+      case 'START_AUDIO_RECORDING':
+        return startAudioRecording(msg.tab ?? sender.tab);
+      case 'STOP_AUDIO_RECORDING':
+        return stopAudioRecording(msg.sessionId);
+      case 'AUDIO_RECORDING_UPDATE': {
+        // 隱藏頁只能使用 runtime API，持久儲存由背景程式代辦。
+        if (sender.url !== chrome.runtime.getURL('offscreen/audio.html')) return { ok: false, error: '不合法的錄音狀態來源。' };
+        const { recordingState: current } = await chrome.storage.local.get('recordingState');
+        const next = msg.state;
+        if (!next?.sessionId || current?.sessionId !== next.sessionId) return { ok: false, error: '錄音工作已變更。' };
+        const allowed = { starting: ['recording', 'error'], recording: ['stopping', 'complete', 'error'], stopping: ['complete', 'error'] };
+        if (!allowed[current.status]?.includes(next.status)) return { ok: false, error: '錄音狀態已改變。' };
+        const values = { recordingState: next };
+        if (next.status === 'complete') {
+          if (!msg.audio?.base64 || msg.audio.id !== next.id || msg.audio.startedAt !== next.startedAt) return { ok: false, error: '錄音資料不完整。' };
+          values.recordingAudio = msg.audio;
+        }
+        await chrome.storage.local.set(values);
+        return { ok: true };
+      }
+      case 'AUDIO_RECORDING_COMPLETE':
+        await openWorkbench();
+        return { ok: true };
       case 'OPEN_WORKBENCH':
         await openWorkbench();
         return { ok: true };
@@ -133,6 +157,71 @@ async function useSelection(info, tab) {
 }
 
 // ---------- YouTube 影片出題（v0.9.0） ----------
+async function hasAudioDocument() {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [chrome.runtime.getURL('offscreen/audio.html')] });
+  return contexts.length > 0;
+}
+
+async function startAudioRecording(tab) {
+  const id = parseYouTubeId(tab?.url);
+  if (!id || !tab?.id) return { ok: false, error: '請先開啟並播放 YouTube 影片，再按工具列圖示開始擷取。' };
+  const { recordingState } = await chrome.storage.local.get('recordingState');
+  if (['starting', 'recording', 'stopping'].includes(recordingState?.status)) {
+    if (await hasAudioDocument()) return { ok: false, error: '已有音訊正在擷取或儲存，請稍候。' };
+    // Chrome 關閉或擴充功能重載後，隱藏錄音頁不再存在；舊狀態不能永久鎖住按鈕。
+    await chrome.storage.local.set({ recordingState: { ...recordingState, status: 'error', error: '上次錄音因瀏覽器或擴充功能重新啟動而中斷。' } });
+  }
+  const [probe] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
+    const video = document.querySelector('video');
+    if (document.querySelector('.ad-showing')) return { error: '目前正在播放廣告，請等影片開始後再擷取。' };
+    if (!video || video.paused || video.ended || video.readyState < 2) return { error: '請先播放影片，確認聽得到聲音，再開始擷取。' };
+    return { start: Math.floor(video.currentTime), duration: video.duration };
+  } });
+  if (probe?.result?.error) return { ok: false, error: probe.result.error };
+  if (!probe?.result) return { ok: false, error: '無法讀取影片播放狀態。' };
+  const state = { status: 'starting', sessionId: crypto.randomUUID(), id, tabId: tab.id, title: (tab.title || '').replace(/ - YouTube$/, ''), start: probe.result.start, startedAt: Date.now() };
+  await chrome.storage.local.set({ recordingState: state });
+  try {
+    if (!(await hasAudioDocument())) await chrome.offscreen.createDocument({ url: 'offscreen/audio.html', reasons: ['USER_MEDIA'], justification: '依使用者要求擷取影片分頁正在播放的聲音，供轉文字使用' });
+    const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
+    const response = await chrome.runtime.sendMessage({ target: 'audio-recorder', type: 'AUDIO_START', streamId, state });
+    if (!response?.ok) throw new Error(response?.error || '無法開始擷取音訊。');
+    // 播放到結尾時自動結束；分頁關閉由音軌 ended 處理。
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, args: [state.sessionId], func: (sessionId) => {
+      const video = document.querySelector('video');
+      if (!video) return;
+      if (window.__pirlsAudioEnded) window.__pirlsAudioEnded.video.removeEventListener('ended', window.__pirlsAudioEnded.handler);
+      const handler = () => chrome.runtime.sendMessage({ type: 'STOP_AUDIO_RECORDING', sessionId }).catch(() => {});
+      window.__pirlsAudioEnded = { video, handler };
+      video.addEventListener('ended', handler, { once: true });
+    } });
+    return { ok: true };
+  } catch (error) {
+    await chrome.storage.local.set({ recordingState: { ...state, status: 'error', error: error.message } });
+    if (await hasAudioDocument()) await chrome.offscreen.closeDocument().catch(() => {});
+    return { ok: false, error: error.message };
+  }
+}
+
+async function stopAudioRecording(expectedSessionId) {
+  if (!(await hasAudioDocument())) {
+    const { recordingState } = await chrome.storage.local.get('recordingState');
+    if (['starting', 'recording', 'stopping'].includes(recordingState?.status)) await chrome.storage.local.set({ recordingState: { ...recordingState, status: 'error', error: '錄音已因瀏覽器或擴充功能重新啟動而中斷。' } });
+    return { ok: false, error: '目前沒有進行中的音訊擷取。' };
+  }
+  const { recordingState } = await chrome.storage.local.get('recordingState');
+  if (expectedSessionId && recordingState?.sessionId !== expectedSessionId) return { ok: false, error: '這段擷取已結束。' };
+  if (recordingState?.status === 'starting') return { ok: false, error: '錄音正在啟動，請稍候再停止。' };
+  if (recordingState?.tabId) await chrome.scripting.executeScript({ target: { tabId: recordingState.tabId }, func: () => {
+    if (window.__pirlsAudioEnded) {
+      window.__pirlsAudioEnded.video.removeEventListener('ended', window.__pirlsAudioEnded.handler);
+      delete window.__pirlsAudioEnded;
+    }
+  } }).catch(() => {});
+  const res = await chrome.runtime.sendMessage({ target: 'audio-recorder', type: 'AUDIO_STOP' });
+  return res || { ok: false, error: '無法停止擷取。' };
+}
+
 async function useVideo(tab) {
   const id = parseYouTubeId(tab?.url);
   if (!id) return { ok: false, error: '這一頁不是 YouTube 影片。請先打開要出題的影片。' };

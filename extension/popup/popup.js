@@ -12,8 +12,11 @@ const $ = (id) => document.getElementById(id);
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (parseYouTubeId(tab?.url)) {
     $('video').classList.remove('hidden');
+    $('audioStart').classList.remove('hidden');
+    $('audioHint').classList.remove('hidden');
     $('capture').classList.remove('primary', 'big');
   }
+  await renderRecording();
   const info = await checkUpdate(); // 商店安裝會自動更新，不提醒
   if (info) {
     const a = document.createElement('a');
@@ -57,6 +60,22 @@ async function send(type, busyText, btn) {
 }
 
 $('video').addEventListener('click', (e) => send('USE_VIDEO', '⏳ 帶入影片中…', e.currentTarget));
+$('audioStart').addEventListener('click', (e) => send('START_AUDIO_RECORDING', '⏳ 準備擷取…', e.currentTarget));
+$('audioStop').addEventListener('click', (e) => send('STOP_AUDIO_RECORDING', '⏳ 正在儲存…', e.currentTarget));
+async function renderRecording() {
+  const { recordingState } = await chrome.storage.local.get('recordingState');
+  const active = ['starting', 'recording', 'stopping'].includes(recordingState?.status);
+  $('audioStop').classList.toggle('hidden', !active);
+  if (active) $('audioStart').classList.add('hidden');
+  const info = $('audioInfo');
+  info.classList.toggle('hidden', !active);
+  if (active) {
+    const mins = Math.max(0, Math.floor((Date.now() - recordingState.startedAt) / 60000));
+    info.textContent = `🔴 音訊擷取中，已約 ${mins} 分鐘；最多 20 分鐘。請保持影片播放，完成時按停止。`;
+  }
+}
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.recordingState) renderRecording(); });
+setInterval(renderRecording, 10000);
 $('capture').addEventListener('click', (e) => send('START_CAPTURE', '⏳ 截圖中…', e.currentTarget));
 $('readPage').addEventListener('click', (e) => send('READ_PAGE', '⏳ 讀取全文中…', e.currentTarget));
 $('bench').addEventListener('click', async () => {

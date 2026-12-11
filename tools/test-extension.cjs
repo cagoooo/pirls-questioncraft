@@ -303,6 +303,131 @@ function backendLines(file) {
   assert.ok(!prompt.videoPrompt({ questionMode: '8-questions', languageMode: 'en' }).includes('適讀年級'));
   assert.deepEqual(gemini.videoPart({ id: ID, start: 90, end: 390 }), { file_data: { file_uri: `https://www.youtube.com/watch?v=${ID}` }, video_metadata: { start_offset: '90s', end_offset: '390s' } });
   assert.deepEqual(gemini.videoPart({ id: ID }), { file_data: { file_uri: `https://www.youtube.com/watch?v=${ID}` } });
+  const originalFetch = global.fetch;
+  try {
+    let request;
+    global.fetch = async (url, options) => {
+      request = { url, options };
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '這是辨識文字。' }] } }] }) };
+    };
+    assert.equal(await gemini.transcribeAudio({ key: 'test-key', model: 'test-model', mimeType: 'audio/mpeg', base64: 'YWJj' }), '這是辨識文字。');
+    assert.equal(request.options.headers['x-goog-api-key'], 'test-key');
+    assert.deepEqual(JSON.parse(request.options.body).contents[0].parts[0], { inline_data: { mime_type: 'audio/mpeg', data: 'YWJj' } });
+    assert.equal(await gemini.transcribeYouTube({ key: 'test-key', model: 'test-model', video: { id: ID, start: 90, end: 390 } }), '這是辨識文字。');
+    assert.deepEqual(JSON.parse(request.options.body).contents[0].parts[0], gemini.videoPart({ id: ID, start: 90, end: 390 }));
+    global.fetch = async (url, options) => {
+      request = { url, options };
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '中文閱讀文章。' }] } }] }) };
+    };
+    assert.equal(await gemini.articleFromTranscript({ key: 'test-key', model: 'test-model', transcript: 'An English transcript.', grade: '2' }), '中文閱讀文章。');
+    const articlePrompt = JSON.parse(request.options.body).contents[0].parts[0].text;
+    assert.ok(articlePrompt.includes('繁體中文') && articlePrompt.includes('不得增加') && articlePrompt.includes('An English transcript.'));
+    global.fetch = async () => ({ ok: true, json: async () => ({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '不完整' }] } }] }) });
+    await assert.rejects(gemini.transcribeAudio({ key: 'test-key', model: 'test-model', mimeType: 'audio/mpeg', base64: 'YWJj' }), /未完成/);
+    await assert.rejects(gemini.transcribeYouTube({ key: 'test-key', model: 'test-model', video: { id: ID } }), /未完成/);
+
+    let calls = 0;
+    const goodQuestions = prompt.PIRLS_LEVELS.flatMap((level) => [0, 1].map(() => ({ question: '測試問題', options: ['甲', '乙', '丙', '丁'], correctAnswerIndex: 0, explanation: '請閱讀文章', pirlsLevel: level })));
+    global.fetch = async () => {
+      calls++;
+      if (calls <= 2) return { ok: false, status: 503, statusText: 'unavailable', json: async () => ({ error: { message: 'temporary server issue' } }) };
+      const response = calls === 3 ? '影片語音逐字稿' : calls === 4 ? '根據語音整理的中文文章。' : JSON.stringify({ title: '標題', questions: goodQuestions });
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: response }] } }] }) };
+    };
+    const fallback = await gemini.generateQuestions({ key: 'test-key', model: 'test-model', video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW' });
+    assert.equal(calls, 5);
+    assert.equal(fallback.transcript, '影片語音逐字稿');
+    assert.equal(fallback.data.articleContent, '根據語音整理的中文文章。');
+    assert.ok(fallback.videoAudioFallback && fallback.warnings.some(w => w.includes('影片語音')));
+    const urls = [];
+    global.fetch = async (url) => {
+      urls.push(url);
+      const callNumber = urls.length;
+      if (callNumber <= 3) return { ok: false, status: 503, statusText: 'unavailable', json: async () => ({ error: { message: 'temporary server issue' } }) };
+      const response = callNumber === 4 ? '影片語音逐字稿' : callNumber === 5 ? '根據語音整理的中文文章。' : JSON.stringify({ title: '標題', questions: goodQuestions });
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: response }] } }] }) };
+    };
+    const alternate = await gemini.generateQuestions({ key: 'test-key', model: 'gemini-3.1-flash-lite', availableModels: ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro'], video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW' });
+    assert.equal(urls.length, 6);
+    assert.ok(urls.slice(0, 3).every(u => u.includes('gemini-3.1-flash-lite')));
+    assert.ok(urls.slice(3).every(u => u.includes('gemini-2.5-flash')));
+    assert.equal(alternate.model, 'gemini-2.5-flash');
+    let quotaCalls = 0;
+    global.fetch = async () => {
+      quotaCalls++;
+      const status = quotaCalls <= 2 ? 503 : 429;
+      return { ok: false, status, statusText: 'failure', json: async () => ({ error: { message: 'failure' } }) };
+    };
+    await assert.rejects(gemini.generateQuestions({ key: 'test-key', model: 'gemini-3.1-flash-lite', availableModels: ['gemini-2.5-flash'], video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW' }), e => e.status === 429);
+    assert.equal(quotaCalls, 3, '語音辨識遇到額度限制不可換模型或重試');
+    calls = 0;
+    const saved = [];
+    global.fetch = async () => {
+      calls++;
+      if (calls !== 3) return { ok: false, status: 503, statusText: 'unavailable', json: async () => ({ error: { message: 'temporary server issue' } }) };
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '即使後續失敗也要保存的逐字稿' }] } }] }) };
+    };
+    await assert.rejects(
+      gemini.generateQuestions({ key: 'test-key', model: 'test-model', video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW', onVideoTranscript: async (transcript, source) => saved.push({ transcript, id: source.id }) }),
+      e => e.videoTranscript === '即使後續失敗也要保存的逐字稿' && e.stage === 'article' && e.status === 503 && e.message.includes('文章整理失敗（HTTP 503）') && e.message.includes('逐字稿已保存')
+    );
+    assert.deepEqual(saved, [{ transcript: '即使後續失敗也要保存的逐字稿', id: ID }]);
+    assert.equal(calls, 6, '文章 503 最多重試兩次，不可進入出題');
+    calls = 0;
+    await assert.rejects(
+      gemini.generateQuestions({ key: 'test-key', model: 'test-model', video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW', onVideoTranscript: async () => { throw new Error('儲存失敗'); } }),
+      e => e.stage === 'save' && e.message.includes('儲存失敗') && e.videoTranscript === '即使後續失敗也要保存的逐字稿'
+    );
+    assert.equal(calls, 3, '逐字稿保存失敗後不可進入文章整理');
+    calls = 0;
+    global.fetch = async () => { calls++; return { ok: false, status: 429, statusText: 'quota', json: async () => ({ error: { message: 'quota' } }) }; };
+    await assert.rejects(gemini.generateQuestions({ key: 'test-key', model: 'test-model', video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW' }), e => e.stage === 'video' && e.status === 429 && e.message.includes('HTTP 429') && e.message.includes('額度'));
+    assert.equal(calls, 1, '額度錯誤不可自動重複呼叫');
+    calls = 0;
+    global.fetch = async () => { calls++; return { ok: false, status: 500, statusText: 'secret text', json: async () => ({ error: { message: 'test-key secret text' } }) }; };
+    await assert.rejects(gemini.generateQuestions({ key: 'test-key', model: 'test-model', video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW' }), e => e.stage === 'transcription' && e.status === 500 && e.detail === 'test-key secret text' && e.message.includes('影片語音辨識失敗（HTTP 500）') && !e.message.includes('test-key') && !e.message.includes('secret text'));
+    assert.equal(calls, 3, '直接影片與語音辨識失敗要停止');
+    calls = 0;
+    global.fetch = async () => {
+      calls++;
+      if (calls <= 2 || calls >= 5) return { ok: false, status: 503, statusText: '', json: async () => ({ error: { message: 'secret text' } }) };
+      const response = calls === 3 ? '影片語音逐字稿' : '根據語音整理的中文文章。';
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: response }] } }] }) };
+    };
+    await assert.rejects(gemini.generateQuestions({ key: 'test-key', model: 'test-model', video: { id: ID }, questionMode: '8-questions', languageMode: 'zh-TW', onVideoTranscript: async () => {} }), e => e.stage === 'questions' && e.status === 503 && e.message.includes('出題失敗（HTTP 503）') && e.videoTranscript === '影片語音逐字稿');
+    const requests = [];
+    global.fetch = async (url, options) => {
+      const body = JSON.parse(options.body);
+      requests.push(body);
+      const response = requests.length === 1 ? '已整理的中文文章。' : JSON.stringify({ title: '標題', questions: goodQuestions });
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: response }] } }] }) };
+    };
+    let savedArticle;
+    const resumed = await gemini.resumeVideoQuestions({ key: 'test-key', model: 'test-model', transcript: '已保存的逐字稿', grade: '6', questionMode: '8-questions', languageMode: 'zh-TW', onVideoArticle: async (article, grade) => { savedArticle = { article, grade }; } });
+    assert.deepEqual(savedArticle, { article: '已整理的中文文章。', grade: '6' });
+    assert.equal(resumed.data.articleContent, savedArticle.article);
+    assert.equal(requests.length, 2, '接續應只整理文章和出題');
+    assert.ok(requests.every(body => body.contents[0].parts.every(part => !part.file_data)), '接續時不得重新傳送影片');
+    requests.length = 0;
+    global.fetch = async (url, options) => {
+      requests.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ title: '標題', questions: goodQuestions }) }] } }] }) };
+    };
+    const fromArticle = await gemini.resumeVideoQuestions({ key: 'test-key', model: 'test-model', transcript: '已保存的逐字稿', article: savedArticle.article, grade: '6', questionMode: '8-questions', languageMode: 'zh-TW' });
+    assert.equal(requests.length, 1, '文章已保存時應直接出題');
+    assert.equal(fromArticle.data.articleContent, savedArticle.article);
+    calls = 0;
+    global.fetch = async () => {
+      calls++;
+      if (calls < 3) return { ok: false, status: 503, statusText: 'temporary', json: async () => ({ error: { message: 'temporary' } }) };
+      return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ title: '標題', questions: goodQuestions }) }] } }] }) };
+    };
+    const retried = await gemini.resumeVideoQuestions({ key: 'test-key', model: 'test-model', transcript: '逐字稿', article: '保存的文章', grade: '6', questionMode: '8-questions', languageMode: 'zh-TW' });
+    assert.equal(calls, 3, '出題 503 應有限重試，不能重新讀取影片或文章');
+    assert.equal(retried.data.articleContent, '保存的文章');
+    global.fetch = async () => ({ ok: false, status: 429, statusText: 'quota', json: async () => ({ error: { message: 'quota' } }) });
+    await assert.rejects(gemini.resumeVideoQuestions({ key: 'test-key', model: 'test-model', transcript: '僅在記憶體的逐字稿', saved: false, questionMode: '8-questions', languageMode: 'zh-TW' }), e => e.stage === 'article' && !e.message.includes('逐字稿已保存'));
+  } finally { global.fetch = originalFetch; }
   checks++;
 
   // ---- 4. 結果檢查與模型排序 ----

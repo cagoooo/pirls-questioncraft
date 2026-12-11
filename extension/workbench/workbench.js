@@ -1,5 +1,5 @@
 import { getSettings, saveSettings, getShots, setShots, currentTerm, KEYS, logError } from '../lib/store.js';
-import { generateQuestions, upgradeDefaultModel } from '../lib/gemini.js';
+import { generateQuestions, resumeVideoQuestions, upgradeDefaultModel, transcribeAudio, articleFromTranscript } from '../lib/gemini.js';
 import { PIRLS_LEVELS, LEVEL_LABEL, GRADE_LEVELS, gradeOf } from '../lib/prompt.js';
 import { renderFooter } from '../ui/footer.js';
 import { checkUpdate, STORE_URL, INSTALL_URL, DOWNLOAD_URL } from '../lib/update.js';
@@ -52,6 +52,9 @@ async function init() {
   renderShots();
   renderDraft();
   renderFooter();
+  await restoreAudioDraft();
+  await showRecordedAudio();
+  await renderFallbackTranscript();
   maybeAutoCrop();
   renderUpdate();
 }
@@ -102,6 +105,185 @@ function renderMode() {
   // 切到文字分頁時才量得到高度：「讀取這頁全文」會同時送來文章和切換分頁，文章先到時分頁還藏著
   if (mode === 'text') autoGrow($('sourceText'));
 }
+
+// 音訊檔直接送到 Gemini，不經第三方服務。
+let unsavedVideoTranscript = null;
+async function renderFallbackTranscript() {
+  const { videoFallbackTranscript: saved } = await chrome.storage.local.get('videoFallbackTranscript');
+  const item = unsavedVideoTranscript || saved;
+  $('fallbackTranscriptBox').classList.toggle('hidden', !item?.text);
+  $('fallbackTranscriptInfo').textContent = item?.text ? `${unsavedVideoTranscript ? '儲存失敗，請先下載' : '已保存'}「${item.title || '影片'}」的語音逐字稿。` : '';
+}
+$('downloadFallbackTranscript').addEventListener('click', async () => {
+  const item = unsavedVideoTranscript || (await chrome.storage.local.get('videoFallbackTranscript')).videoFallbackTranscript;
+  if (item?.text) downloadBytes(new TextEncoder().encode(item.text), '影片逐字稿.txt', 'text/plain;charset=utf-8');
+});
+$('resumeFallbackTranscript').addEventListener('click', () => runGeneration(true));
+let audioDraft = {};
+let audioDraftTimer;
+let audioSaveQueue = Promise.resolve();
+let audioStoredRevision = null;
+let audioBusy = false;
+let lastRecordingSession;
+const audioControls = ['transcribeRecording', 'transcribeAudio', 'makeAudioArticle', 'useTranscript', 'useAudioArticle'];
+function audioAction(action) {
+  return async () => {
+    if (audioBusy) return;
+    audioBusy = true;
+    const controls = audioControls.map(id => $(id));
+    controls.forEach(button => { button.disabled = true; });
+    const fields = [$('audioTranscript'), $('audioArticle')];
+    fields.forEach(field => { field.readOnly = true; });
+    try { await action(); }
+    catch (e) { $('audioStatus').textContent = `操作失敗：${e.message}`; }
+    finally {
+      fields.forEach(field => { field.readOnly = false; });
+      controls.forEach(button => { button.disabled = false; });
+      audioBusy = false;
+    }
+  };
+}
+function updateAudioArticleStatus() {
+  const article = $('audioArticle').value.trim();
+  const stale = !!article && audioDraft.articleTranscript !== $('audioTranscript').value.trim();
+  $('audioArticleStatus').textContent = stale ? '⚠️ 這篇文章是根據先前的逐字稿整理，請重新整理後再使用。' : '';
+  return stale;
+}
+async function restoreAudioDraft() {
+  audioDraft = (await chrome.storage.local.get('audioTextDraft')).audioTextDraft || {};
+  audioStoredRevision = audioDraft.revision || audioDraft.updatedAt || null;
+  $('audioTranscript').value = audioDraft.transcript || '';
+  $('audioArticle').value = audioDraft.article || '';
+  $('downloadTranscript').disabled = !$('audioTranscript').value.trim();
+  updateAudioArticleStatus();
+}
+async function saveAudioDraft(values = {}) {
+  clearTimeout(audioDraftTimer);
+  audioDraft = { ...audioDraft, transcript: $('audioTranscript').value, article: $('audioArticle').value, ...values, updatedAt: Date.now(), revision: crypto.randomUUID() };
+  const snapshot = { ...audioDraft };
+  audioSaveQueue = audioSaveQueue.catch(() => {}).then(async () => {
+    const current = (await chrome.storage.local.get('audioTextDraft')).audioTextDraft || {};
+    if ((current.revision || current.updatedAt || null) !== audioStoredRevision) throw new Error('另一個工作台已修改音訊文字，請先複製本頁內容，再重新整理。');
+    await chrome.storage.local.set({ audioTextDraft: snapshot });
+    audioStoredRevision = snapshot.revision;
+  });
+  await audioSaveQueue;
+}
+function scheduleAudioDraft() {
+  updateAudioArticleStatus();
+  clearTimeout(audioDraftTimer);
+  audioDraftTimer = setTimeout(() => saveAudioDraft().catch(e => { $('audioStatus').textContent = `文字儲存失敗：${e.message}，請先下載或複製逐字稿。`; }), 300);
+}
+async function showRecordedAudio() {
+  const { recordingAudio, recordingState } = await chrome.storage.local.get(['recordingAudio', 'recordingState']);
+  const valid = recordingState?.status === 'complete' && recordingAudio?.id === recordingState.id && recordingAudio?.startedAt === recordingState.startedAt && !!recordingAudio?.base64;
+  $('transcribeRecording').classList.toggle('hidden', !valid);
+  const session = recordingState?.sessionId;
+  const firstVisit = lastRecordingSession === undefined;
+  const newRecording = !!session && (valid || recordingState?.status === 'error') &&
+    (firstVisit ? valid && Date.now() - (recordingAudio.ts || 0) < 60_000 : session !== lastRecordingSession);
+  if (valid || recordingState?.status === 'error') lastRecordingSession = session || '';
+  else if (lastRecordingSession === undefined) lastRecordingSession = '';
+  if (valid) {
+    if (newRecording && !document.activeElement?.matches('input, textarea, select')) { mode = 'video'; renderMode(); }
+    if (mode === 'video') $('audioPanel').open = true;
+    else if (newRecording) { $('pageNotice').textContent = '影片音訊已擷取完成，可到「影片」分頁轉成文字。'; $('pageNotice').classList.remove('hidden'); }
+    $('recordingInfo').textContent = `已擷取「${recordingAudio.title || '影片'}」的聲音（約 ${Math.round(recordingAudio.duration)} 秒）。`;
+  } else if (recordingState?.status === 'error') {
+    if (newRecording && !document.activeElement?.matches('input, textarea, select')) { mode = 'video'; renderMode(); }
+    if (mode === 'video') $('audioPanel').open = true;
+    else if (newRecording) { $('pageNotice').textContent = '音訊擷取失敗，請到「影片」分頁查看原因。'; $('pageNotice').classList.remove('hidden'); }
+    $('recordingInfo').textContent = recordingState.error || '擷取音訊失敗。';
+  }
+  else $('recordingInfo').textContent = '';
+}
+$('transcribeRecording').addEventListener('click', audioAction(async () => {
+  const { recordingAudio: audio, recordingState: state } = await chrome.storage.local.get(['recordingAudio', 'recordingState']);
+  if (!audio?.base64 || state?.status !== 'complete' || audio.id !== state.id || audio.startedAt !== state.startedAt) { $('audioStatus').textContent = '找不到這次擷取的聲音，請重新擷取。'; return; }
+  if (($('audioTranscript').value.trim() || $('audioArticle').value.trim()) && !confirm('重新辨識會取代目前逐字稿並清除其整理文章，確定嗎？')) return;
+  settings = await getSettings();
+  if (!settings.apiKey || !settings.model) { $('audioStatus').textContent = '請先到設定頁設定並測試 Gemini 金鑰。'; return; }
+  $('transcribeRecording').disabled = true;
+  $('audioStatus').textContent = '正在將擷取的聲音送到 Gemini 辨識…';
+  try {
+    const text = await transcribeAudio({ key: settings.apiKey, model: settings.model, mimeType: audio.mimeType, base64: audio.base64 });
+    $('audioTranscript').value = text;
+    $('audioArticle').value = '';
+    await saveAudioDraft({ transcript: text, article: '', articleTranscript: '', source: { id: audio.id, title: audio.title, start: audio.start, duration: audio.duration } });
+    updateAudioArticleStatus();
+    $('downloadTranscript').disabled = false;
+    $('audioStatus').textContent = '辨識完成，請核對內容；可下載文字檔或使用文字出題。';
+    const current = await chrome.storage.local.get('recordingAudio');
+    if (current.recordingAudio?.startedAt === audio.startedAt) await chrome.storage.local.remove('recordingAudio');
+    await showRecordedAudio();
+  } catch (e) { $('audioStatus').textContent = `辨識失敗：${e.message}。錄音仍保留，可再試一次。`; }
+}));
+$('transcribeAudio').addEventListener('click', audioAction(async () => {
+  const status = $('audioStatus');
+  const file = $('audioFile').files[0];
+  if (!file) { status.textContent = '請先選擇音訊檔。'; return; }
+  if (($('audioTranscript').value.trim() || $('audioArticle').value.trim()) && !confirm('重新辨識會取代目前逐字稿並清除其整理文章，確定嗎？')) return;
+  if (file.size > 14 * 1024 * 1024) { status.textContent = '檔案超過 14 MB，請先分段或壓縮。'; return; }
+  const types = { mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', flac: 'audio/flac' };
+  const mimeType = types[file.name.split('.').pop().toLowerCase()] || file.type;
+  if (!mimeType?.startsWith('audio/')) { status.textContent = '請選擇支援的音訊檔。'; return; }
+  settings = await getSettings();
+  if (!settings.apiKey || !settings.model) { status.textContent = '請先到設定頁設定並測試 Gemini 金鑰。'; return; }
+  $('transcribeAudio').disabled = true;
+  status.textContent = '正在傳送音訊並辨識，音訊越長需要越久…';
+  try {
+    const dataUrl = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(new Error('讀取音訊檔失敗。')); r.readAsDataURL(file); });
+    $('audioTranscript').value = await transcribeAudio({ key: settings.apiKey, model: settings.model, mimeType, base64: dataUrl.split(',')[1] });
+    $('audioArticle').value = '';
+    await saveAudioDraft({ article: '', articleTranscript: '', source: { title: file.name } });
+    updateAudioArticleStatus();
+    $('downloadTranscript').disabled = false;
+    status.textContent = '辨識完成，請先核對內容；可下載文字檔或用來出題。';
+  } catch (e) { status.textContent = `辨識失敗：${e.message}`; }
+}));
+$('audioTranscript').addEventListener('input', () => { $('downloadTranscript').disabled = !$('audioTranscript').value.trim(); scheduleAudioDraft(); });
+$('audioArticle').addEventListener('input', scheduleAudioDraft);
+$('downloadTranscript').addEventListener('click', () => downloadBytes(new TextEncoder().encode($('audioTranscript').value), '音訊逐字稿.txt', 'text/plain;charset=utf-8'));
+$('downloadVideoTranscript').addEventListener('click', () => {
+  if (draft?.videoTranscript) downloadBytes(new TextEncoder().encode(draft.videoTranscript), '影片逐字稿.txt', 'text/plain;charset=utf-8');
+});
+$('downloadArticleText').addEventListener('click', () => {
+  const text = $('article').value.trim();
+  if (text) downloadBytes(new TextEncoder().encode(text), '閱讀文章.txt', 'text/plain;charset=utf-8');
+});
+async function useAudioText(text) {
+  if (!text) { $('audioStatus').textContent = '請先辨識或輸入文字。'; return; }
+  if ($('sourceText').value.trim() && $('sourceText').value.trim() !== text && !confirm('這會取代文字素材，確定嗎？')) return;
+  await saveAudioDraft();
+  clearTimeout(textTimer);
+  await chrome.storage.local.set({ [KEYS.text]: { ...(textSource ?? {}), text, ts: Date.now() }, sourceMode: 'text' });
+  $('sourceText').value = text;
+  renderTextMeta();
+  mode = 'text';
+  renderMode();
+}
+$('useTranscript').addEventListener('click', audioAction(() => useAudioText($('audioTranscript').value.trim())));
+$('useAudioArticle').addEventListener('click', audioAction(() => {
+  if (updateAudioArticleStatus()) { $('audioStatus').textContent = '逐字稿已修改，請先重新整理文章。'; return; }
+  return useAudioText($('audioArticle').value.trim());
+}));
+$('makeAudioArticle').addEventListener('click', audioAction(async () => {
+  const transcript = $('audioTranscript').value.trim();
+  if (!transcript) { $('audioStatus').textContent = '請先辨識或輸入逐字稿。'; return; }
+  if ($('audioArticle').value.trim() && !confirm('重新整理會取代目前的文章，確定嗎？')) return;
+  settings = await getSettings();
+  if (!settings.apiKey || !settings.model) { $('audioStatus').textContent = '請先到設定頁設定並測試 Gemini 金鑰。'; return; }
+  $('makeAudioArticle').disabled = true;
+  $('audioStatus').textContent = '正在根據逐字稿整理繁體中文文章…';
+  try {
+    await saveAudioDraft();
+    const article = await articleFromTranscript({ key: settings.apiKey, model: settings.model, transcript, grade: $('gradeSel').value });
+    $('audioArticle').value = article;
+    await saveAudioDraft({ article, articleTranscript: transcript });
+    updateAudioArticleStatus();
+    $('audioStatus').textContent = '文章整理完成，請對照逐字稿與影片核對，再使用文章出題。';
+  } catch (e) { $('audioStatus').textContent = `文章整理失敗：${e.message}`; }
+}));
 
 // ---------- 素材：YouTube 影片（v0.9.0） ----------
 let videoSrc = null; // { url, id, start, end, title, author }
@@ -575,7 +757,8 @@ function dataUrlToPart(dataUrl) {
   return { mimeType: m[1], base64: m[2] };
 }
 
-$('generate').addEventListener('click', async () => {
+$('generate').addEventListener('click', () => runGeneration(false));
+async function runGeneration(resume) {
   if (busy) return;
   settings = await getSettings();
   if (!settings.apiKey || !settings.model) {
@@ -588,12 +771,23 @@ $('generate').addEventListener('click', async () => {
   let images = [];
   let text = '';
   let video = null;
-  if (mode === 'video') {
+  let savedTranscript = null;
+  if (resume) {
+    savedTranscript = unsavedVideoTranscript || (await chrome.storage.local.get('videoFallbackTranscript')).videoFallbackTranscript;
+    if (!savedTranscript?.text || !savedTranscript.id) return setStatus('error', '⚠️ 找不到可接續的影片逐字稿。');
+    video = { id: savedTranscript.id, title: savedTranscript.title || '', start: savedTranscript.start, end: savedTranscript.end };
+  } else if (mode === 'video') {
     const id = parseYouTubeId($('ytUrl').value);
     if (!id) return setStatus('error', '⚠️ 還沒有 YouTube 影片網址。請在 YouTube 影片頁按工具列圖示「🎬 用這部影片出題」，或把影片網址貼在「影片」分頁。');
     const r = checkRange($('ytStart').value, $('ytEnd').value);
     if (r.error) return setStatus('error', `⚠️ ${r.error}`);
     video = { id, start: r.start, end: r.end, title: videoSrc?.id === id ? (videoSrc.title || '') : '' };
+    // 相同影片與範圍上次已取得逐字稿，但後續未完成時，直接從中斷處接續。
+    const previous = unsavedVideoTranscript || (await chrome.storage.local.get('videoFallbackTranscript')).videoFallbackTranscript;
+    if (previous?.pending && previous.text && previous.id === id && (previous.start ?? null) === (r.start ?? null) && (previous.end ?? null) === (r.end ?? null)) {
+      savedTranscript = previous;
+      resume = true;
+    }
   } else if (mode === 'image') {
     if (!shots.length) return setStatus('error', '⚠️ 還沒有截圖。請到要出題的網頁按工具列圖示「截取這個畫面」（或 Alt+Shift+P），或切到「文字」分頁貼上文章。');
     if (shots.some((s) => s.needsCrop)) return setStatus('error', '⚠️ 有截圖還沒裁切，請先按該張的 ✂️ 框出文章範圍。');
@@ -609,6 +803,7 @@ $('generate').addEventListener('click', async () => {
 
   busy = true;
   $('generate').disabled = true;
+  $('resumeFallbackTranscript').disabled = true;
   const t0 = Date.now();
   let label = 'AI 正在閱讀並出題…';
   const usual = video ? '影片出題通常 1～3 分鐘，影片越長越久' : grade ? '改寫加出題通常 40～90 秒' : '通常 20～60 秒';
@@ -619,10 +814,27 @@ $('generate').addEventListener('click', async () => {
   progressLabel(label);
   let ok = false;
   try {
-    const res = await generateQuestions({
-      key: settings.apiKey, model: settings.model, images, text, video, questionMode, languageMode, grade,
+    const options = {
+      key: settings.apiKey, model: settings.model, availableModels: settings.models, images, text, video, questionMode, languageMode, grade,
       onStatus: (s) => { label = s; tick(); progressLabel(s); },
-    });
+      onVideoTranscript: async (transcript, source) => {
+        const item = { text: transcript, id: source.id, title: source.title || '', start: source.start, end: source.end, ts: Date.now(), pending: true };
+        unsavedVideoTranscript = item;
+        try { await chrome.storage.local.set({ videoFallbackTranscript: item }); unsavedVideoTranscript = null; }
+        finally { await renderFallbackTranscript().catch(() => { $('fallbackTranscriptBox').classList.remove('hidden'); $('fallbackTranscriptInfo').textContent = '儲存失敗，請先下載逐字稿。'; }); }
+      },
+      onVideoArticle: async (article, articleGrade) => {
+        const item = unsavedVideoTranscript || (await chrome.storage.local.get('videoFallbackTranscript')).videoFallbackTranscript;
+        if (!item?.text) throw new Error('找不到影片逐字稿。');
+        const updated = { ...item, article, articleGrade };
+        unsavedVideoTranscript = updated;
+        await chrome.storage.local.set({ videoFallbackTranscript: updated });
+        unsavedVideoTranscript = null;
+      },
+    };
+    const res = resume
+      ? await resumeVideoQuestions({ ...options, transcript: savedTranscript.text, article: savedTranscript.articleGrade === grade ? savedTranscript.article : '', saved: !unsavedVideoTranscript })
+      : await generateQuestions(options);
     ok = true;
     progressStep('check', 'active');
     await progressEnd(true);
@@ -634,17 +846,25 @@ $('generate').addEventListener('click', async () => {
     draft = {
       data: res.data,
       video, // YouTube 影片出題：{ id, start, end, title }
+      videoTranscript: res.transcript || '',
       questionMode, languageMode,
       grade, // 依年級改寫過的題組：文章已不是原文
       model: res.model,
-      source: mode,
-      shotIds: mode === 'image' ? shots.map((s) => s.id) : [], // 題組附圖要用的截圖（出題當下的那幾張）
+      source: video ? 'video' : mode,
+      shotIds: !video && mode === 'image' ? shots.map((s) => s.id) : [], // 題組附圖要用的截圖（出題當下的那幾張）
       generatedAt: Date.now(),
       warnings: res.warnings,
       category: defaultCategory(res.data.title),
       chapterFollowsTitle: settings.chapterMode === 'title',
     };
     await saveDraft(true);
+    if (res.videoAudioFallback) {
+      const item = unsavedVideoTranscript || (await chrome.storage.local.get('videoFallbackTranscript')).videoFallbackTranscript;
+      if (item?.id === video?.id && item.pending) {
+        try { await chrome.storage.local.set({ videoFallbackTranscript: { ...item, pending: false } }); }
+        catch (_) { /* 題組已成功保存，不讓接續狀態影響結果。 */ }
+      }
+    }
     renderDraft();
     const sec = Math.round((Date.now() - t0) / 1000);
     setStatus('', `✅ 完成！花了 ${sec} 秒。請在右邊逐題檢查，確認沒問題再匯出。`);
@@ -652,13 +872,14 @@ $('generate').addEventListener('click', async () => {
   } catch (e) {
     logError('出題', e);
     if (!ok) { await progressEnd(false); renderDraft(); }
-    setStatus('error', `❌ ${escapeHtml(e.message)}`);
+    setStatus('error', `❌ ${escapeHtml(e.message)}${draft?.data ? ' 右側仍顯示之前的題組，本次沒有更新。' : ''}`);
   } finally {
     clearInterval(timer);
     busy = false;
     $('generate').disabled = false;
+    $('resumeFallbackTranscript').disabled = false;
   }
-});
+}
 
 function defaultCategory(title) {
   return {
@@ -688,6 +909,7 @@ function renderDraft() {
   if (!has) return;
   renderAttach();
   const d = draft.data;
+  $('downloadVideoTranscript').classList.toggle('hidden', !draft.videoTranscript);
   const when = new Date(draft.generatedAt).toLocaleString('zh-TW', { hour12: false });
   const g = gradeOf(draft.grade);
   $('resultMeta').textContent = `${when} 產生｜${({ '5-questions': '5', '10-questions': '10' })[draft.questionMode] ?? '8'} 題｜${draft.languageMode === 'en' ? '英文題目' : '中文'}${g ? `｜改寫成${g.label}` : ''}｜模型 ${draft.model}`;
@@ -1035,6 +1257,8 @@ $('newSet').addEventListener('click', async () => {
 // ---------- 其他分頁（背景截圖、右鍵文字）的變動即時反映 ----------
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
+  if (changes.videoFallbackTranscript) await renderFallbackTranscript();
+  if (changes.recordingAudio || changes.recordingState) await showRecordedAudio();
   if (changes.prevDraft) prevDraft = changes.prevDraft.newValue ?? null;
   // 只處理「背景程式清空了題組」：自己存檔（老師正在打字）時不重畫，免得打斷輸入
   if (changes[KEYS.draft] && !changes[KEYS.draft].newValue && draft) {

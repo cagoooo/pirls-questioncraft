@@ -68,7 +68,25 @@
             <img id="ytThumb" alt="影片封面" width="160" height="90">
             <div><b id="ytTitle"></b><span class="muted" id="ytAuthor"></span><span class="muted" id="ytRange"></span></div>
           </div>
+          <details class="notice" id="audioPanel">
+            <summary>🎙️ 影片讀取失敗？使用音訊轉文字</summary>
+            <p>在 YouTube 播放影片，按外掛圖示選「擷取播放中的聲音」，再停止擷取；也可以選擇您有權使用的音訊檔。音訊會送到 Google Gemini，使用您的金鑰額度，請核對逐字稿。</p>
+            <p id="recordingInfo" role="status"></p>
+            <button class="btn hidden" type="button" id="transcribeRecording">🎙️ 將擷取的聲音轉成文字</button>
+            <label class="field"><span>選擇音訊檔</span><input id="audioFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"></label>
+            <button class="btn" type="button" id="transcribeAudio">🎙️ 轉成文字</button>
+            <button class="btn" type="button" id="downloadTranscript" disabled>⬇️ 下載文字檔</button>
+            <p id="audioStatus" role="status" aria-live="polite"></p>
+            <label class="field"><span>辨識文字（可檢查、修改）</span><textarea id="audioTranscript" rows="8" placeholder="辨識結果會顯示在這裡"></textarea></label>
+            <button class="btn" type="button" id="useTranscript">📝 使用這段文字出題</button>
+            <p>也可以先把逐字稿整理成繁體中文閱讀文章。AI 可能理解有誤，請對照影片核對。</p>
+            <button class="btn" type="button" id="makeAudioArticle">✨ 整理成繁體中文文章</button>
+            <label class="field"><span>整理後的文章（可檢查、修改）</span><textarea id="audioArticle" rows="8" placeholder="整理後的文章會顯示在這裡"></textarea></label>
+            <p id="audioArticleStatus" role="status"></p>
+            <button class="btn" type="button" id="useAudioArticle">📖 使用這篇文章出題</button>
+          </details>
           <p id="ytMsg" class="muted" role="status" aria-live="polite"></p>
+          <div id="fallbackTranscriptBox" class="notice hidden"><span id="fallbackTranscriptInfo"></span> <button id="downloadFallbackTranscript" class="btn small" type="button">⬇️ 下載逐字稿</button> <button id="resumeFallbackTranscript" class="btn small" type="button">✨ 接續整理並出題</button></div>
           <ul class="muted yt-tips">
             <li>只能用<b>公開</b>的影片（不公開、私人、有年齡限制的不行）。</li>
             <li>超過 20 分鐘的影片，建議只選一段：出題比較準，也比較省免費額度（每天最多 8 小時影片）。</li>
@@ -124,9 +142,11 @@
           <div id="resultBody" class="hidden">
             <p class="muted" id="resultMeta"></p>
             <div id="resultWarn" class="notice warn hidden"></div>
+            <button class="btn small hidden" id="downloadVideoTranscript" type="button">⬇️ 下載影片逐字稿</button>
             <div id="gradeNote" class="notice hidden"></div>
             <label class="field"><span>文章標題</span><input id="title" type="text"></label>
             <label class="field"><span>文章內容（學生在 PaGamO／LoiLoNote 題組中會看到這段）</span><textarea id="article" rows="10"></textarea></label>
+            <button class="btn small" id="downloadArticleText" type="button">⬇️ 下載文章文字檔</button>
             <div id="questions"></div>
           </div>
         </section>
