@@ -15,12 +15,16 @@
         <img src="../icons/icon-48.png" alt="" width="40" height="40">
         <span><strong>PIRLS 閱讀題組小幫手</strong><small>設定與金鑰</small></span>
       </a>
-      <nav><a class="btn" href="../workbench/workbench.html">📝 前往工作台</a></nav>
+      <nav>
+        <button class="btn" id="checkUpdate" type="button">🔄 檢查更新</button>
+        <a class="btn" href="../workbench/workbench.html">📝 前往工作台</a>
+      </nav>
     </div>
   </header>
 
   <main class="wrap layout">
     <div class="col-main">
+      <div id="updateBanner" class="notice ok hidden" role="status" aria-live="polite"></div>
       <section class="card" aria-labelledby="h-key">
         <h2 id="h-key">🔑 第一步：設定自己的 Gemini 金鑰</h2>
         <p class="muted">每位老師用自己的免費金鑰出題，不會占用別人的額度。申請大約 2 分鐘。</p>

@@ -1,5 +1,5 @@
 import { getSettings, getShots } from '../lib/store.js';
-import { checkUpdate, INSTALL_URL } from '../lib/update.js';
+import { checkUpdate, getPendingStoreUpdate, applyStoreUpdate, INSTALL_URL } from '../lib/update.js';
 import { parseYouTubeId } from '../lib/youtube.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,15 +17,27 @@ const $ = (id) => document.getElementById(id);
     $('capture').classList.remove('primary', 'big');
   }
   await renderRecording();
-  const info = await checkUpdate(); // 商店安裝會自動更新，不提醒
-  if (info) {
-    const a = document.createElement('a');
-    a.href = `${INSTALL_URL}#update`;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.textContent = '看更新方法';
-    $('upd').replaceChildren(`🆕 有新版本 v${info.version}，`, a);
+  const pendingStore = await getPendingStoreUpdate();
+  if (pendingStore) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn small primary';
+    btn.textContent = '⚡ 立即更新';
+    btn.style.marginLeft = '8px';
+    btn.addEventListener('click', () => { btn.disabled = true; btn.textContent = '更新中…'; applyStoreUpdate(); });
+    $('upd').replaceChildren(`🆕 已下載新版 v${pendingStore}`, btn);
     $('upd').classList.remove('hidden');
+  } else {
+    const info = await checkUpdate(); // 手動安裝版檢查網站版號
+    if (info) {
+      const a = document.createElement('a');
+      a.href = `${INSTALL_URL}#update`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = '看更新方法';
+      $('upd').replaceChildren(`🆕 有新版本 v${info.version}，`, a);
+      $('upd').classList.remove('hidden');
+    }
   }
 })();
 

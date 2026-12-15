@@ -1,5 +1,6 @@
 import { getSettings, saveSettings, currentTerm } from '../lib/store.js';
 import { testKey } from '../lib/gemini.js';
+import { checkUpdate, isStoreInstall, getPendingStoreUpdate, requestStoreUpdateCheck, applyStoreUpdate, DOWNLOAD_URL, INSTALL_URL } from '../lib/update.js';
 import { renderFooter } from '../ui/footer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +39,72 @@ async function init() {
   document.querySelector(`input[name=chapterMode][value=${s.chapterMode}]`).checked = true;
   updatePreview();
   renderFooter();
+  initUpdateUi();
+}
+
+function showStoreUpdateBanner(ver) {
+  const el = $('updateBanner');
+  if (!el) return;
+  const b = document.createElement('b');
+  b.textContent = `已下載新版本 v${ver}`;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn small primary';
+  btn.textContent = '⚡ 立即套用更新';
+  btn.style.marginLeft = '10px';
+  btn.addEventListener('click', () => {
+    btn.disabled = true;
+    btn.textContent = '套用中…';
+    applyStoreUpdate();
+  });
+  el.className = 'notice ok';
+  el.replaceChildren('🆕 ', b, '（不用開開發人員模式、也不用重開 Chrome）', btn);
+}
+
+async function initUpdateUi() {
+  const pending = await getPendingStoreUpdate();
+  if (pending) showStoreUpdateBanner(pending);
+  const checkBtn = $('checkUpdate');
+  if (!checkBtn) return;
+  checkBtn.addEventListener('click', async () => {
+    const el = $('updateBanner');
+    checkBtn.disabled = true;
+    checkBtn.textContent = '🔄 檢查中…';
+    try {
+      const curVer = chrome.runtime.getManifest().version;
+      if (isStoreInstall()) {
+        const res = await requestStoreUpdateCheck();
+        if (!res?.ok) {
+          el.className = 'notice warn';
+          el.textContent = `⚠️ ${res?.error || '檢查更新失敗，請稍後再試。'}`;
+        } else if (res.status === 'update_available') {
+          showStoreUpdateBanner(res.version || '');
+        } else if (res.status === 'throttled') {
+          el.className = 'notice ok';
+          el.textContent = `目前版本 v${curVer}（剛剛已檢查過，請稍候幾分鐘再試，或重開 Chrome 也會自動更新）。`;
+        } else {
+          el.className = 'notice ok';
+          el.textContent = `✅ 目前已是最新版本（v${curVer}）！`;
+        }
+      } else {
+        const info = await checkUpdate({ force: true });
+        if (info) {
+          const a1 = document.createElement('a');
+          a1.href = DOWNLOAD_URL; a1.target = '_blank'; a1.rel = 'noopener noreferrer'; a1.textContent = '⬇️ 下載新版';
+          const a2 = document.createElement('a');
+          a2.href = `${INSTALL_URL}#update`; a2.target = '_blank'; a2.rel = 'noopener noreferrer'; a2.textContent = '怎麼更新？';
+          el.className = 'notice ok';
+          el.replaceChildren(`🆕 有新版本 v${info.version}（手動安裝版 v${info.current}）　`, a1, '　', a2);
+        } else {
+          el.className = 'notice ok';
+          el.textContent = `✅ 目前已是最新版本（v${curVer}）！`;
+        }
+      }
+    } finally {
+      checkBtn.disabled = false;
+      checkBtn.textContent = '🔄 檢查更新';
+    }
+  });
 }
 
 $('toggle').addEventListener('click', (e) => {

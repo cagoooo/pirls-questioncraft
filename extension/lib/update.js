@@ -45,3 +45,25 @@ export async function checkUpdate({ force = false } = {}) {
   const notes = Array.isArray(info.notes) ? info.notes.filter((n) => typeof n === 'string').slice(0, 5) : [];
   return { version, current, notes };
 }
+
+/** 商店安裝版：檢查背景是否已下載好待套用的新版本（由 onUpdateAvailable／requestUpdateCheck 寫入）。 */
+export async function getPendingStoreUpdate() {
+  try {
+    const current = chrome.runtime.getManifest().version;
+    const { pendingUpdateVer } = await chrome.storage.local.get('pendingUpdateVer');
+    if (pendingUpdateVer && /^\d+(\.\d+){0,3}$/.test(String(pendingUpdateVer)) && isNewer(pendingUpdateVer, current)) {
+      return String(pendingUpdateVer);
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+/** 商店安裝版：主動請 Chrome 檢查商店是否有新版（使用官方原生 API，不增權限、不連外部伺服器）。 */
+export async function requestStoreUpdateCheck() {
+  return chrome.runtime.sendMessage({ type: 'CHECK_STORE_UPDATE' });
+}
+
+/** 商店安裝版：一鍵重載擴充套件以立即套用已下載的新版本（免開開發人員模式、免重開 Chrome）。 */
+export async function applyStoreUpdate() {
+  return chrome.runtime.sendMessage({ type: 'APPLY_STORE_UPDATE' });
+}

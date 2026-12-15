@@ -8,6 +8,7 @@ const MAX_SHOTS = 10;
 
 // ---------- 安裝與選單 ----------
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  await chrome.storage.local.remove('pendingUpdateVer').catch(() => {});
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: 'pirls-text', title: '用這段文字出 PIRLS 題組', contexts: ['selection'] });
   chrome.contextMenus.create({ id: 'pirls-capture', title: '截取這個畫面出 PIRLS 題組', contexts: ['page', 'image'] });
@@ -21,6 +22,41 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
     if (next) await saveSettings({ model: next });
   }
 });
+
+// Chrome 背景抓好商店新版時記下版本號，讓設定頁／工作台／小視窗顯示「一鍵立即套用」（免開開發人員模式）
+if (chrome.runtime.onUpdateAvailable) {
+  chrome.runtime.onUpdateAvailable.addListener((details) => {
+    const ver = details?.version || '';
+    if (ver) chrome.storage.local.set({ pendingUpdateVer: ver }).catch(() => {});
+  });
+}
+
+function checkStoreUpdate() {
+  return new Promise((resolve) => {
+    if (!chrome.runtime.requestUpdateCheck) {
+      return resolve({ ok: false, error: '目前瀏覽器不支援即時檢查更新。' });
+    }
+    try {
+      chrome.runtime.requestUpdateCheck((status, details) => {
+        const err = chrome.runtime.lastError;
+        if (err) return resolve({ ok: false, error: err.message || '檢查更新失敗。' });
+        const version = details?.version || '';
+        if (status === 'update_available' && version) {
+          chrome.storage.local.set({ pendingUpdateVer: version }).catch(() => {});
+        }
+        resolve({ ok: true, status: status || 'no_update', version });
+      });
+    } catch (e) {
+      resolve({ ok: false, error: e?.message ?? String(e) });
+    }
+  });
+}
+
+async function applyStoreUpdate() {
+  await chrome.storage.local.remove('pendingUpdateVer').catch(() => {});
+  setTimeout(() => chrome.runtime.reload(), 120);
+  return { ok: true };
+}
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === 'pirls-text') return useSelection(info, tab);
@@ -74,6 +110,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return { ok: true };
       case 'SEND_TO_PAGAMO':
         return sendToPagamo();
+      case 'CHECK_STORE_UPDATE':
+        return checkStoreUpdate();
+      case 'APPLY_STORE_UPDATE':
+        return applyStoreUpdate();
       default:
         return undefined;
     }
