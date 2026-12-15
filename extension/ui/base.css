@@ -118,6 +118,19 @@ input:disabled, textarea:disabled { background: var(--cream-deep); color: var(--
 .ap-go { flex: none; font-weight: 800; font-size: var(--fs-sm); padding: 6px 14px; border-radius: 999px; background: var(--coral); border: 1.5px solid var(--ink); }
 .footer-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(61,46,30,.18); padding-top: 14px; padding-bottom: 18px; }
 .site-credit { margin: 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+
+/* ---------- 聚光燈跟隨式導覽教學 ---------- */
+.tut-overlay { display: none; position: fixed; inset: 0; z-index: 9000; pointer-events: none; }
+.tut-overlay.show { display: block; pointer-events: auto; }
+.tut-spotlight { position: fixed; border-radius: 18px; box-shadow: 0 0 0 4px rgba(255, 249, 238, 0.85), 0 0 0 9999px rgba(42, 32, 20, 0.64); transition: left .35s cubic-bezier(.4, 0, .2, 1), top .35s cubic-bezier(.4, 0, .2, 1), width .35s cubic-bezier(.4, 0, .2, 1), height .35s cubic-bezier(.4, 0, .2, 1); z-index: 1; pointer-events: none; }
+.tut-card { position: fixed; background: #fff; color: var(--ink); border: 2px solid var(--ink); border-radius: 18px; padding: 20px 22px; width: min(380px, calc(100vw - 24px)); box-shadow: 0 10px 0 var(--ink), 0 16px 40px rgba(0, 0, 0, 0.28); z-index: 2; pointer-events: auto; transition: left .35s cubic-bezier(.4, 0, .2, 1), top .35s cubic-bezier(.4, 0, .2, 1); display: grid; gap: 10px; }
+.tut-tag { display: inline-block; width: fit-content; background: var(--lemon); color: var(--ink); border: 1.5px solid var(--ink); padding: 2px 12px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 800; }
+.tut-card h3 { margin: 0; font-size: var(--fs-md); line-height: 1.35; }
+.tut-card p { margin: 0; font-size: var(--fs-sm); color: var(--ink-soft); line-height: 1.7; }
+.tut-nav { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.tut-dots { display: flex; gap: 6px; flex: 1; align-items: center; }
+.tut-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background .2s, transform .2s; }
+.tut-dot.active { background: var(--sage-deep); transform: scale(1.3); }
 .site-credit__heart { display: inline-block; margin: 0 2px; filter: saturate(1.1); }
 .site-credit__author { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; padding-bottom: 1px; transition: color .2s, border-color .2s; }
 .site-credit__author:hover { color: #B2643F; border-bottom-color: #B2643F; }

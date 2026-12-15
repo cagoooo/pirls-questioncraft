@@ -2,6 +2,7 @@ import { getSettings, saveSettings, currentTerm } from '../lib/store.js';
 import { testKey } from '../lib/gemini.js';
 import { checkUpdate, isStoreInstall, getPendingStoreUpdate, requestStoreUpdateCheck, applyStoreUpdate, DOWNLOAD_URL, INSTALL_URL } from '../lib/update.js';
 import { renderFooter } from '../ui/footer.js';
+import { initTour } from '../ui/tour.js';
 
 const $ = (id) => document.getElementById(id);
 const keyInput = $('key');
@@ -40,6 +41,17 @@ async function init() {
   updatePreview();
   renderFooter();
   initUpdateUi();
+  initTour({
+    storageKey: 'pirlsOptionsTourDone',
+    openBtnId: 'tourOpen',
+    focusAfterId: 'key',
+    steps: [
+      { getEl: () => $('h-key')?.closest('section'), block: 'center', title: '1. 設定自己的 Gemini 免費金鑰', desc: '用個人 Gmail（不要用學校信箱）到 Google AI Studio 建立免費金鑰，貼上後按「儲存並測試」，看到綠色「可以使用」就能出題了！' },
+      { getEl: () => $('h-cat')?.closest('section'), block: 'center', title: '2. 設定 PaGamO 題庫分類', desc: '先設定好科目、冊次與章節名稱，之後一鍵上傳到 PaGamO 時就會自動歸類，不用每次重打。' },
+      { getEl: () => $('h-log')?.closest('section'), block: 'center', title: '3. 錯誤紀錄本與快速回報', desc: '如果出題或上傳遇到異常，錯誤訊息會記在這裡；按「複製紀錄」貼給資訊組就能快速排錯。' },
+      { getEl: () => $('h-safe')?.closest('section'), block: 'center', title: '4. 金鑰安全小提醒與一鍵更新', desc: '金鑰只存在這台電腦；共用電腦用完記得清除。之後有改版也可以隨時按右上角「🔄 檢查更新」一鍵升級！' },
+    ],
+  });
 }
 
 function showStoreUpdateBanner(ver) {

@@ -2,6 +2,7 @@ import { getSettings, saveSettings, getShots, setShots, currentTerm, KEYS, logEr
 import { generateQuestions, resumeVideoQuestions, upgradeDefaultModel, transcribeAudio, articleFromTranscript } from '../lib/gemini.js';
 import { PIRLS_LEVELS, LEVEL_LABEL, GRADE_LEVELS, gradeOf } from '../lib/prompt.js';
 import { renderFooter } from '../ui/footer.js';
+import { initTour } from '../ui/tour.js';
 import { checkUpdate, isStoreInstall, getPendingStoreUpdate, requestStoreUpdateCheck, applyStoreUpdate, STORE_URL, INSTALL_URL, DOWNLOAD_URL } from '../lib/update.js';
 import { parseYouTubeId, startFromUrl, checkRange, formatTime, rangeLabel, thumbUrl, videoArticle, plainLinks, fetchVideoInfo, fetchThumbnail } from '../lib/youtube.js';
 
@@ -57,6 +58,17 @@ async function init() {
   await renderFallbackTranscript();
   maybeAutoCrop();
   renderUpdate();
+  initTour({
+    storageKey: 'pirlsWorkbenchTourDone',
+    openBtnId: 'tourOpen',
+    focusAfterId: 'tab-image',
+    steps: [
+      { sel: '.card.source', block: 'start', title: '1. 放入出題素材（截圖／文字／影片）', desc: '可用工具列截圖（Alt+Shift+P）、貼上文章全文，或直接帶入公開的 YouTube 影片來出題。' },
+      { sel: '.gen-opts', block: 'center', title: '2. 選題數、語言與適讀年級', desc: '挑好 5／8／10 題、中文或英文與適讀年級後，按下方「✨ 開始出題」，AI 就會依 PIRLS 四層次自動出題！' },
+      { sel: '#resultCard', block: 'start', title: '3. 檢查修改題組並一鍵送出', desc: '出好的文章與題目都會出現在這裡，每個欄位都能直接微調；確認沒問題後，下方就能一鍵送到 PaGamO 或匯出 LoiLoNote。' },
+      { sel: '#checkUpdate', block: 'start', title: '4. 隨時一鍵檢查更新', desc: '之後有新功能改版，點右上角「🔄 檢查更新」即可直接套用最新版（免開開發人員模式）！按「完成 ✓」會自動跳回最上方開始出題。' },
+    ],
+  });
 }
 
 function showStoreUpdateBanner(ver) {
