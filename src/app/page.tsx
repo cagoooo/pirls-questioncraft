@@ -12,6 +12,7 @@ import { QuizView } from '@/components/QuizView';
 import { TurnstileGate } from '@/components/TurnstileGate';
 import { ShareDialog } from '@/components/ShareDialog';
 import { HelpDialog } from '@/components/HelpDialog';
+import { BobaCupIcon, BobaFloatingButton, BobaSupportDialog } from '@/components/BobaSupport';
 import { ExtensionGuideCard, ExtensionBanner, LastOneHint, localGuideMessage, quotaGuideKind, type QuotaGuide } from '@/components/ExtensionGuideCard';
 import { NeoCard, PillBtn, Star, Squiggle, Spark, PIRLS_LEVEL_META, type PirlsLevel } from '@/components/Neo';
 import {
@@ -184,6 +185,7 @@ export default function PIRLSQuestionCraftPage() {
   const [isQuizActive, setIsQuizActive] = useState(false);
 
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
+  const [isBobaDialogOpen, setIsBobaDialogOpen] = useState(false);
   const [isSharingQuiz, setIsSharingQuiz] = useState(false);
   const [currentShareLink, setCurrentShareLink] = useState('');
   const [currentDashboardLink, setCurrentDashboardLink] = useState('');
@@ -673,6 +675,17 @@ export default function PIRLSQuestionCraftPage() {
                 </span>
               </PillBtn>
             </a>
+            <PillBtn
+              color="bg-lemon"
+              sm
+              className="!gap-1.5 !px-3.5"
+              onClick={() => setIsBobaDialogOpen(true)}
+              aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
+              title="免費額度由阿凱老師自費維持，歡迎請喝珍奶補血"
+            >
+              <BobaCupIcon size={20} />
+              <span className="font-extrabold whitespace-nowrap">請喝珍奶</span>
+            </PillBtn>
           </div>
         </nav>
 
@@ -903,13 +916,32 @@ export default function PIRLSQuestionCraftPage() {
         )}
 
         {!isQuizActive && !generatedQuestionsOutput && !isLoading && (
-          <Alert className="mt-5 border-[1.5px] border-ink bg-lemon/60 rounded-[18px] shadow-neo-sm">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>請珍惜 AI 出題額度</AlertTitle>
-            <AlertDescription className="leading-6">
-              題組生成會消耗共用的 Gemini API 額度。需用 Google 帳號登入，每位老師每天最多可生成 3 次（台北時間午夜重置），請確認素材與題數後再產生，避免只是測試或連續重複生成。
-            </AlertDescription>
-          </Alert>
+          <div className="mt-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 px-4 py-4 sm:px-5 rounded-[20px] border-[1.5px] border-ink bg-lemon/60 shadow-neo-sm">
+            <div className="flex items-start gap-3 min-w-0">
+              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5 text-ink" />
+              <div className="min-w-0">
+                <div className="text-base font-extrabold text-ink leading-snug">請珍惜 AI 出題額度</div>
+                <p className="mt-1 text-sm sm:text-base leading-relaxed text-ink-soft">
+                  題組生成會消耗阿凱老師自費維持的共用 Gemini API 額度。需用 Google 帳號登入，每位老師每天最多可免費生成 <b>3 次</b>（台北時間午夜重置），請確認素材與題數後再產生，避免只是測試或連續重複生成。
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsBobaDialogOpen(true)}
+              aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
+              className={cn(
+                'group shrink-0 inline-flex items-center justify-center gap-2.5 self-start lg:self-center',
+                'px-5 py-3 rounded-full border-neo bg-card text-ink text-sm sm:text-base font-extrabold',
+                'shadow-neo-sm neo-press hover:-translate-y-0.5 hover:shadow-neo hover:bg-cream transition-all whitespace-nowrap'
+              )}
+            >
+              <span className="inline-flex transition-transform duration-200 group-hover:rotate-[-10deg] group-hover:scale-110">
+                <BobaCupIcon size={26} />
+              </span>
+              <span>好用嗎？請阿凱老師喝珍奶</span>
+            </button>
+          </div>
         )}
 
         {/* v0.4.1：還沒按出題就先知道今天用完／本月額度用完 → 直接顯示引導卡；剩最後 1 次 → 先輕輕提醒 */}
@@ -1055,6 +1087,21 @@ export default function PIRLSQuestionCraftPage() {
                         由 AI 自動分析文章內容生成 · 涵蓋 PIRLS 四層次
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsBobaDialogOpen(true)}
+                      aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
+                      className={cn(
+                        'group inline-flex items-center gap-2 px-4 py-2.5 rounded-full border-neo',
+                        'bg-lemon/80 hover:bg-lemon text-ink text-sm sm:text-base font-extrabold',
+                        'shadow-neo-sm neo-press hover:-translate-y-0.5 hover:shadow-neo transition-all shrink-0'
+                      )}
+                    >
+                      <span className="inline-flex transition-transform duration-200 group-hover:rotate-[-10deg] group-hover:scale-110">
+                        <BobaCupIcon size={24} />
+                      </span>
+                      <span>省下出題時間了嗎？請喝珍奶</span>
+                    </button>
                   </div>
                   <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-3">
                     {(Object.keys(PIRLS_LEVEL_META) as PirlsLevel[]).map((k) => {
@@ -1191,9 +1238,23 @@ export default function PIRLSQuestionCraftPage() {
             >
               <PillBtn color="bg-lemon" sm>🐝 點石成金</PillBtn>
             </a>
+            <PillBtn
+              color="bg-cream"
+              sm
+              className="!gap-1.5"
+              onClick={() => setIsBobaDialogOpen(true)}
+              aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
+            >
+              <BobaCupIcon size={20} />
+              <span>請喝珍奶</span>
+            </PillBtn>
           </div>
         </footer>
       </div>
+
+      {/* 教師端專屬：可愛浮動珍奶贊助鈕與說明彈窗（預覽測驗時自動隱藏） */}
+      {!isQuizActive && <BobaFloatingButton onClick={() => setIsBobaDialogOpen(true)} />}
+      <BobaSupportDialog open={isBobaDialogOpen} onOpenChange={setIsBobaDialogOpen} />
     </div>
   );
 }
