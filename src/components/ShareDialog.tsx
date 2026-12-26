@@ -218,10 +218,12 @@ export function ShareDialog({
                   <button
                     type="button"
                     onClick={() => setIsFullscreenQr(true)}
-                    className="w-full min-h-[3rem] px-4 py-2.5 rounded-full border-neo bg-ink text-cream text-base font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 hover:shadow-neo flex items-center justify-center gap-2 transition-all"
+                    className="w-full min-h-[3rem] px-4 py-2.5 rounded-full border-neo bg-ink text-cream text-sm sm:text-base font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 hover:shadow-neo flex items-center justify-center gap-2 transition-all whitespace-nowrap"
                   >
-                    <Maximize2 className="h-4 w-4" />
-                    全螢幕投影 QR（教室大螢幕）
+                    <Maximize2 className="h-4 w-4 shrink-0" />
+                    <span>
+                      全螢幕投影 QR<span className="hidden sm:inline">（教室大螢幕）</span>
+                    </span>
                   </button>
                 </div>
 
@@ -243,7 +245,7 @@ export function ShareDialog({
                         type="button"
                         onClick={handleCopyStudentLink}
                         className={cn(
-                          'shrink-0 h-12 px-4 rounded-xl border-neo font-extrabold text-sm sm:text-base shadow-neo-sm neo-press flex items-center gap-1.5 transition-colors',
+                          'shrink-0 h-12 px-4 rounded-xl border-neo font-extrabold text-sm sm:text-base shadow-neo-sm neo-press flex items-center gap-1.5 transition-colors whitespace-nowrap',
                           linkCopied ? 'bg-sage text-ink' : 'bg-coral text-white'
                         )}
                       >
@@ -267,7 +269,7 @@ export function ShareDialog({
                         <button
                           type="button"
                           onClick={() => window.open(dashboardUrl, '_blank')}
-                          className="flex-1 min-h-[2.75rem] px-4 py-2 rounded-full border-neo bg-sky text-ink text-sm sm:text-base font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 flex items-center justify-center gap-1.5"
+                          className="flex-1 min-h-[2.75rem] px-4 py-2 rounded-full border-neo bg-sky text-ink text-sm sm:text-base font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 flex items-center justify-center gap-1.5 whitespace-nowrap"
                         >
                           <ExternalLink className="h-4 w-4 shrink-0" />
                           開啟儀表板
@@ -275,7 +277,7 @@ export function ShareDialog({
                         <button
                           type="button"
                           onClick={copyDashboardUrl}
-                          className="flex-1 min-h-[2.75rem] px-4 py-2 rounded-full border-neo bg-card text-ink text-sm sm:text-base font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 flex items-center justify-center gap-1.5"
+                          className="flex-1 min-h-[2.75rem] px-4 py-2 rounded-full border-neo bg-card text-ink text-sm sm:text-base font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 flex items-center justify-center gap-1.5 whitespace-nowrap"
                         >
                           {dashboardCopied ? <Check className="h-4 w-4 shrink-0 text-sage-deep" /> : <Copy className="h-4 w-4 shrink-0" />}
                           {dashboardCopied ? '已複製老師連結' : '複製老師連結'}
@@ -341,9 +343,9 @@ export function ShareDialog({
             <button
               type="button"
               onClick={() => setIsFullscreenQr(false)}
-              className="inline-flex items-center gap-2 rounded-full border-neo bg-card hover:bg-rose/40 px-5 py-2.5 text-base sm:text-lg font-extrabold text-ink shadow-neo-sm neo-press"
+              className="inline-flex items-center gap-2 rounded-full border-neo bg-card hover:bg-rose/40 px-5 py-2.5 text-base sm:text-lg font-extrabold text-ink shadow-neo-sm neo-press whitespace-nowrap shrink-0"
             >
-              <X className="h-5 w-5" />
+              <X className="h-5 w-5 shrink-0" />
               結束投影（Esc）
             </button>
           </div>
@@ -378,7 +380,7 @@ export function ShareDialog({
               type="button"
               onClick={handleCopyStudentLink}
               className={cn(
-                'rounded-full border-neo px-5 py-2 text-sm sm:text-base font-extrabold shadow-neo-sm neo-press inline-flex items-center gap-1.5',
+                'rounded-full border-neo px-5 py-2 text-sm sm:text-base font-extrabold shadow-neo-sm neo-press inline-flex items-center gap-1.5 whitespace-nowrap shrink-0',
                 linkCopied ? 'bg-sage text-ink' : 'bg-coral text-white'
               )}
             >

@@ -55,7 +55,7 @@ function safeStoreUrl(url: string | undefined, fallback: string): string {
 
 const btn =
   'inline-flex items-center justify-center gap-2 border-neo rounded-full font-extrabold shadow-neo-sm neo-press ' +
-  'hover:-translate-y-px hover:shadow-neo px-5 py-2.5 text-base text-ink no-underline text-center';
+  'hover:-translate-y-px hover:shadow-neo px-4 sm:px-5 py-2.5 text-sm sm:text-base text-ink no-underline text-center whitespace-nowrap';
 
 export function ExtensionGuideCard({ guide, className }: { guide: QuotaGuide; className?: string }) {
   const storeUrl = safeStoreUrl(guide.extensionUrl, EXTENSION_STORE_URL);

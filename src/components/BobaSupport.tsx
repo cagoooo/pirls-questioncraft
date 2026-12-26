@@ -198,15 +198,15 @@ export function BobaSupportDialog({
               rel="noopener noreferrer"
               onClick={() => trackGuideClick(source, 'bobame')}
               className={cn(
-                'w-full min-h-[3.5rem] px-5 py-3.5 rounded-full border-neo',
-                'flex items-center justify-center gap-2.5 text-lg font-extrabold text-ink no-underline',
+                'w-full min-h-[3.5rem] px-4 sm:px-5 py-3 rounded-full border-neo',
+                'flex items-center justify-center gap-2 text-base sm:text-lg font-extrabold text-ink no-underline whitespace-nowrap',
                 'shadow-neo neo-press hover:-translate-y-0.5 hover:shadow-neo-lg transition-all'
               )}
               style={{
                 background: 'linear-gradient(180deg, #F8E596 0%, #F5C9A8 100%)',
               }}
             >
-              <BobaCupIcon size={28} />
+              <BobaCupIcon size={26} />
               <span>前往 BobaMe 請喝珍奶</span>
               <ExternalLink className="h-4 w-4 shrink-0" />
             </a>

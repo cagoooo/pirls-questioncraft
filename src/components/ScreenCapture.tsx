@@ -176,7 +176,7 @@ export function ScreenCaptureButton({
   if (!supported) return null;
 
   const hasSel = !!sel && sel.w >= MIN_SEL && sel.h >= MIN_SEL;
-  const btn = 'inline-flex items-center justify-center gap-2 border-neo rounded-full font-extrabold shadow-neo-sm neo-press hover:-translate-y-px hover:shadow-neo px-5 py-2.5 text-base disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0';
+  const btn = 'inline-flex items-center justify-center gap-2 border-neo rounded-full font-extrabold shadow-neo-sm neo-press hover:-translate-y-px hover:shadow-neo px-4 sm:px-5 py-2.5 text-sm sm:text-base whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0';
 
   return (
     <>

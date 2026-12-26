@@ -143,17 +143,17 @@ const resizeImage = (file: File, maxSize: number = 1600, quality: number = 0.85)
 };
 
 /** v0.4.4：三種題數與 PIRLS 四層次分配（與後端提示詞一致） */
-const QUESTION_MODES: Record<QuestionMode, { n: number; d: string; dist: [string, number, string][] }> = {
+const QUESTION_MODES: Record<QuestionMode, { n: number; tag: string; d: string; dist: [string, number, string][] }> = {
   '5-questions': {
-    n: 5, d: '提取 2・推論 1・詮釋 1・評估 1（暖身、短文）',
+    n: 5, tag: '暖身・短文', d: '提取 2・推論 1・詮釋 1・評估 1',
     dist: [['訊息提取', 2, 'bg-sky/50'], ['直接推論', 1, 'bg-sage/50'], ['詮釋整合', 1, 'bg-lemon/70'], ['評估批判', 1, 'bg-peach/70']],
   },
   '8-questions': {
-    n: 8, d: '提取 2・推論 2・詮釋 2・評估 2（四層次各 2 題）',
+    n: 8, tag: '四層次各 2 題', d: '提取 2・推論 2・詮釋 2・評估 2',
     dist: [['訊息提取', 2, 'bg-sky/50'], ['直接推論', 2, 'bg-sage/50'], ['詮釋整合', 2, 'bg-lemon/70'], ['評估批判', 2, 'bg-peach/70']],
   },
   '10-questions': {
-    n: 10, d: '提取 3・推論 3・詮釋 2・評估 2（加強提取與推論）',
+    n: 10, tag: '加強提取推論', d: '提取 3・推論 3・詮釋 2・評估 2',
     dist: [['訊息提取', 3, 'bg-sky/50'], ['直接推論', 3, 'bg-sage/50'], ['詮釋整合', 2, 'bg-lemon/70'], ['評估批判', 2, 'bg-peach/70']],
   },
 };
@@ -819,7 +819,7 @@ export default function PIRLSQuestionCraftPage() {
                   <button
                     type="button"
                     onClick={() => setIsTourOpen(true)}
-                    className="inline-flex items-center gap-1.5 bg-lemon hover:bg-lemon/85 border-neo rounded-full px-4 py-2 text-sm font-extrabold text-ink shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all"
+                    className="inline-flex items-center gap-1.5 bg-lemon hover:bg-lemon/85 border-neo rounded-full px-4 py-2 text-sm font-extrabold text-ink shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0"
                   >
                     <span aria-hidden>🔦</span> 互動聚光燈導覽
                   </button>
@@ -854,7 +854,7 @@ export default function PIRLSQuestionCraftPage() {
 
         {/* ===== Workflow：Upload + Settings（idle 階段） ===== */}
         {!isQuizActive && !generatedQuestionsOutput && !isLoading && (
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-5 xl:gap-7">
+          <div className="mt-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1.32fr)_minmax(0,1fr)] gap-5 xl:gap-7">
             {/* Upload card */}
             <NeoCard data-tour="step1-upload" className="p-6 flex flex-col">
               <div className="flex justify-between items-center flex-wrap gap-3 mb-5">
@@ -895,7 +895,7 @@ export default function PIRLSQuestionCraftPage() {
                         type="button"
                         onClick={handleUseSamplePassage}
                         disabled={isLoading || isAnyDownloading}
-                        className="inline-flex items-center gap-1.5 rounded-full border-neo bg-lemon hover:bg-lemon/80 px-3.5 py-1.5 text-sm font-extrabold text-ink shadow-neo-sm neo-press transition-all"
+                        className="inline-flex items-center gap-1.5 rounded-full border-neo bg-lemon hover:bg-lemon/80 px-3.5 py-1.5 text-sm font-extrabold text-ink shadow-neo-sm neo-press transition-all whitespace-nowrap shrink-0"
                       >
                         <span>📖</span> 試試範例短文 →
                       </button>
@@ -910,7 +910,7 @@ export default function PIRLSQuestionCraftPage() {
                       type="button"
                       onClick={handleUseSamplePassage}
                       disabled={isLoading || isAnyDownloading}
-                      className="inline-flex items-center gap-1.5 rounded-full border-neo bg-lemon hover:bg-lemon/80 px-3.5 py-1.5 text-sm font-extrabold text-ink shadow-neo-sm neo-press transition-all"
+                      className="inline-flex items-center gap-1.5 rounded-full border-neo bg-lemon hover:bg-lemon/80 px-3.5 py-1.5 text-sm font-extrabold text-ink shadow-neo-sm neo-press transition-all whitespace-nowrap shrink-0"
                     >
                       <span>📖</span> 填入範例短文試試看
                     </button>
@@ -941,9 +941,9 @@ export default function PIRLSQuestionCraftPage() {
                 onChange={(v) => !isLoading && setQuestionMode(v as QuestionMode)}
                 disabled={isLoading || isAnyDownloading}
                 options={[
-                  { id: '5-questions', t: '快速 5 題', d: QUESTION_MODES['5-questions'].d },
-                  { id: '8-questions', t: '標準 8 題', d: QUESTION_MODES['8-questions'].d },
-                  { id: '10-questions', t: '延伸 10 題', d: QUESTION_MODES['10-questions'].d },
+                  { id: '5-questions', t: '快速 5 題', tag: QUESTION_MODES['5-questions'].tag, d: QUESTION_MODES['5-questions'].d },
+                  { id: '8-questions', t: '標準 8 題', tag: QUESTION_MODES['8-questions'].tag, d: QUESTION_MODES['8-questions'].d },
+                  { id: '10-questions', t: '延伸 10 題', tag: QUESTION_MODES['10-questions'].tag, d: QUESTION_MODES['10-questions'].d },
                 ]}
               />
               <SettingCard
@@ -997,7 +997,7 @@ export default function PIRLSQuestionCraftPage() {
                 <button
                   type="button"
                   onClick={handleGoogleLogout}
-                  className="shrink-0 px-4 py-2 rounded-full border-[1.5px] border-ink bg-white text-sm font-bold hover:-translate-y-0.5 transition-transform"
+                  className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full border-[1.5px] border-ink bg-white text-sm font-bold hover:-translate-y-0.5 transition-transform"
                 >
                   登出
                 </button>
@@ -1012,7 +1012,7 @@ export default function PIRLSQuestionCraftPage() {
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={isSigningIn || !authReady}
-                  className="shrink-0 px-5 py-3 rounded-full border-[1.5px] border-ink bg-coral text-white text-base font-extrabold shadow-neo-sm hover:-translate-y-0.5 transition-transform disabled:opacity-60"
+                  className="shrink-0 whitespace-nowrap px-5 py-3 rounded-full border-[1.5px] border-ink bg-coral text-white text-base font-extrabold shadow-neo-sm hover:-translate-y-0.5 transition-transform disabled:opacity-60"
                 >
                   {isSigningIn ? '登入中…' : '使用 Google 帳號登入'}
                 </button>
@@ -1093,9 +1093,9 @@ export default function PIRLSQuestionCraftPage() {
             onClick={handleGenerateQuestions}
             disabled={!ready || isLoading || isAnyDownloading}
             className={cn(
-              'mt-6 w-full px-6 py-6 rounded-[24px] border-neo shadow-neo-lg',
-              'flex items-center justify-center gap-3',
-              'text-[1.3125rem] sm:text-[1.4375rem] font-extrabold transition-all',
+              'mt-6 w-full px-4 sm:px-6 py-4 sm:py-6 rounded-[24px] border-neo shadow-neo-lg',
+              'flex items-center justify-center gap-2.5 sm:gap-3 whitespace-nowrap',
+              'text-lg sm:text-[1.3125rem] md:text-[1.4375rem] font-extrabold transition-all',
               'hover:-translate-y-0.5 hover:shadow-neo-xl active:translate-y-1 active:shadow-neo-none',
               ready && !isLoading
                 ? 'bg-coral text-white cursor-pointer'
@@ -1104,13 +1104,20 @@ export default function PIRLSQuestionCraftPage() {
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-6 w-6 animate-spin" />
-                處理中，請稍候...
+                <Loader2 className="h-6 w-6 animate-spin shrink-0" />
+                <span>處理中，請稍候…</span>
+              </>
+            ) : ready ? (
+              <>
+                <span className="text-xl sm:text-[1.65rem] shrink-0">🚀</span>
+                <span>開始生成 PIRLS 四層次題目</span>
               </>
             ) : (
               <>
-                <span className="text-[1.5625rem] sm:text-[1.6875rem]">🚀</span>
-                {ready ? '開始生成 PIRLS 四層次題目' : '請先提供素材（上傳圖片或貼上文本）'}
+                <span className="text-xl sm:text-[1.65rem] shrink-0">🚀</span>
+                <span>
+                  請先提供素材<span className="hidden sm:inline">（上傳圖片或貼上文本）</span>
+                </span>
               </>
             )}
           </button>
@@ -1208,13 +1215,15 @@ export default function PIRLSQuestionCraftPage() {
                       className={cn(
                         'group inline-flex items-center gap-2 px-4 py-2.5 rounded-full border-neo',
                         'bg-lemon/80 hover:bg-lemon text-ink text-sm sm:text-base font-extrabold',
-                        'shadow-neo-sm neo-press hover:-translate-y-0.5 hover:shadow-neo transition-all shrink-0'
+                        'shadow-neo-sm neo-press hover:-translate-y-0.5 hover:shadow-neo transition-all shrink-0 whitespace-nowrap'
                       )}
                     >
                       <span className="inline-flex transition-transform duration-200 group-hover:rotate-[-10deg] group-hover:scale-110">
                         <BobaCupIcon size={24} />
                       </span>
-                      <span>省下出題時間了嗎？請喝珍奶</span>
+                      <span>
+                        <span className="hidden sm:inline">省下出題時間了嗎？</span>請喝珍奶
+                      </span>
                     </button>
                   </div>
                   <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1451,7 +1460,7 @@ function SettingCard({
   title: string;
   emoji: string;
   color: string;
-  options: { id: string; t: string; d: string }[];
+  options: { id: string; t: string; tag?: string; d: string }[];
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
@@ -1476,20 +1485,27 @@ function SettingCard({
               onClick={() => onChange(o.id)}
               disabled={disabled}
               className={cn(
-                'flex justify-between items-center px-4 py-3 rounded-[14px] text-left transition-all',
+                'flex justify-between items-center gap-3 px-4 py-3 rounded-[14px] text-left transition-all',
                 selected
                   ? 'bg-cream border-[2px] border-ink'
                   : 'bg-card border-[1.5px] border-line hover:border-ink/50',
                 disabled && 'opacity-50 cursor-not-allowed'
               )}
             >
-              <div className="min-w-0">
-                <div className="font-bold text-sm text-ink">{o.t}</div>
-                <div className="text-sm text-muted-foreground mt-0.5">{o.d}</div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-extrabold text-base text-ink whitespace-nowrap">{o.t}</span>
+                  {o.tag && (
+                    <span className="inline-flex items-center rounded-full bg-cream-deep border border-ink/25 px-2.5 py-0.5 text-xs font-bold text-ink-soft whitespace-nowrap">
+                      {o.tag}
+                    </span>
+                  )}
+                </div>
+                <div className="text-sm text-muted-foreground mt-1 leading-snug">{o.d}</div>
               </div>
               <div
                 className={cn(
-                  'w-[22px] h-[22px] rounded-full border-neo flex items-center justify-center text-xs font-extrabold shrink-0 ml-3',
+                  'w-[22px] h-[22px] rounded-full border-neo flex items-center justify-center text-xs font-extrabold shrink-0',
                   selected ? 'bg-ink text-white' : 'bg-card text-transparent'
                 )}
               >

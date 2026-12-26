@@ -1098,7 +1098,7 @@ export function QuizView({
                         aria-pressed={showParagraphNumbers}
                         title="開啟或關閉段落編號，方便對照閱讀引導找第幾段"
                         className={cn(
-                          'inline-flex items-center gap-1 rounded-full border-neo px-3 py-1 text-xs sm:text-sm font-extrabold shadow-neo-sm transition-colors',
+                          'inline-flex items-center gap-1 rounded-full border-neo px-3 py-1 text-xs sm:text-sm font-extrabold shadow-neo-sm transition-colors whitespace-nowrap shrink-0',
                           showParagraphNumbers ? 'bg-lemon text-ink' : 'bg-card text-ink-soft hover:bg-cream'
                         )}
                       >
@@ -1124,7 +1124,7 @@ export function QuizView({
                             type="button"
                             onClick={() => setReadingFontSize(opt.id)}
                             className={cn(
-                              'px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold transition-colors',
+                              'px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap',
                               readingFontSize === opt.id
                                 ? 'bg-ink text-cream'
                                 : 'text-ink hover:bg-cream'
@@ -1140,7 +1140,7 @@ export function QuizView({
                     <button
                       type="button"
                       onClick={() => setIsMobilePassageOpen((v) => !v)}
-                      className="lg:hidden inline-flex items-center gap-1 rounded-full bg-card border-neo px-3 py-1 text-xs sm:text-sm font-extrabold text-ink shadow-neo-sm"
+                      className="lg:hidden inline-flex items-center gap-1 rounded-full bg-card border-neo px-3 py-1 text-xs sm:text-sm font-extrabold text-ink shadow-neo-sm whitespace-nowrap shrink-0"
                     >
                       {isMobilePassageOpen ? (
                         <>

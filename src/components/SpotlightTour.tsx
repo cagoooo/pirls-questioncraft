@@ -289,38 +289,40 @@ export function SpotlightTour({ open, onClose, steps }: SpotlightTourProps) {
           <button
             type="button"
             onClick={() => finishTour(false)}
-            className="text-sm font-bold text-muted-foreground hover:text-ink underline underline-offset-4 px-1 py-1"
+            className="text-sm font-bold text-muted-foreground hover:text-ink underline underline-offset-4 px-1 py-1 whitespace-nowrap shrink-0"
           >
             略過
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
               disabled={isFirst}
-              className="h-10 px-3.5 rounded-full border-neo bg-cream hover:bg-cream-deep text-sm font-extrabold text-ink shadow-neo-sm neo-press disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+              className="h-10 px-3.5 rounded-full border-neo bg-cream hover:bg-cream-deep text-sm font-extrabold text-ink shadow-neo-sm neo-press disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-4 w-4 shrink-0" />
               上一步
             </button>
             <button
               type="button"
               onClick={() => (isLast ? finishTour(true) : setStepIdx((i) => i + 1))}
               className={cn(
-                'h-10 px-4 rounded-full border-neo text-sm font-extrabold text-white shadow-neo-sm neo-press inline-flex items-center gap-1.5',
+                'h-10 px-4 rounded-full border-neo text-sm font-extrabold text-white shadow-neo-sm neo-press inline-flex items-center gap-1.5 whitespace-nowrap shrink-0',
                 isLast ? 'bg-sage-deep hover:bg-sage-deep/90' : 'bg-coral hover:bg-coral'
               )}
             >
               {isLast ? (
                 <>
-                  <Check className="h-4 w-4" />
-                  完成，開始出題！
+                  <Check className="h-4 w-4 shrink-0" />
+                  <span>
+                    完成<span className="hidden sm:inline">，開始出題</span>！
+                  </span>
                 </>
               ) : (
                 <>
                   下一步
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4 shrink-0" />
                 </>
               )}
             </button>

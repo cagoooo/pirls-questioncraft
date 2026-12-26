@@ -210,9 +210,9 @@ export function HelpDialog({ trigger, onStartTour, onTrySample }: HelpDialogProp
                 <button
                   type="button"
                   onClick={handleLaunchTour}
-                  className="inline-flex items-center gap-1.5 rounded-full border-neo bg-coral hover:bg-coral text-white px-4 py-1.5 text-sm font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all"
+                  className="inline-flex items-center gap-1.5 rounded-full border-neo bg-coral hover:bg-coral text-white px-4 py-1.5 text-sm font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0"
                 >
-                  <Compass className="h-4 w-4" />
+                  <Compass className="h-4 w-4 shrink-0" />
                   啟動互動聚光燈導覽
                 </button>
               )}
@@ -220,9 +220,9 @@ export function HelpDialog({ trigger, onStartTour, onTrySample }: HelpDialogProp
                 <button
                   type="button"
                   onClick={handleQuickSample}
-                  className="inline-flex items-center gap-1.5 rounded-full border-neo bg-sage/75 hover:bg-sage text-ink px-4 py-1.5 text-sm font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all"
+                  className="inline-flex items-center gap-1.5 rounded-full border-neo bg-sage/75 hover:bg-sage text-ink px-4 py-1.5 text-sm font-extrabold shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0"
                 >
-                  <FileText className="h-4 w-4" />
+                  <FileText className="h-4 w-4 shrink-0" />
                   先用範例短文試玩
                 </button>
               )}
@@ -338,14 +338,14 @@ export function HelpDialog({ trigger, onStartTour, onTrySample }: HelpDialogProp
             </div>
 
             {/* 步驟切換按鈕列 */}
-            <div className="pt-3 border-t border-line flex items-center justify-between gap-3">
+            <div className="pt-3 border-t border-line flex items-center justify-between gap-2.5">
               <button
                 type="button"
                 onClick={() => setActiveStep((s) => Math.max(0, s - 1))}
                 disabled={activeStep === 0}
-                className="h-11 px-4 rounded-full border-neo bg-card hover:bg-cream-deep text-sm sm:text-base font-extrabold text-ink shadow-neo-sm neo-press disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                className="h-11 px-4 rounded-full border-neo bg-card hover:bg-cream-deep text-sm sm:text-base font-extrabold text-ink shadow-neo-sm neo-press disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4 shrink-0" />
                 上一步
               </button>
 
@@ -353,19 +353,25 @@ export function HelpDialog({ trigger, onStartTour, onTrySample }: HelpDialogProp
                 <button
                   type="button"
                   onClick={() => setActiveStep((s) => Math.min(STEPS.length - 1, s + 1))}
-                  className="h-11 px-5 rounded-full border-neo bg-coral hover:bg-coral text-white text-sm sm:text-base font-extrabold shadow-neo-sm neo-press inline-flex items-center gap-1.5"
+                  className="h-11 px-4 sm:px-5 rounded-full border-neo bg-coral hover:bg-coral text-white text-sm sm:text-base font-extrabold shadow-neo-sm neo-press inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  下一步：{STEPS[activeStep + 1].shortTitle}
-                  <ArrowRight className="h-4 w-4" />
+                  <span>
+                    下一步
+                    <span className="hidden sm:inline">：{STEPS[activeStep + 1].shortTitle}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleOpenChange(false)}
-                  className="h-11 px-6 rounded-full border-neo bg-sage-deep hover:bg-sage-deep/90 text-white text-sm sm:text-base font-extrabold shadow-neo-sm neo-press inline-flex items-center gap-1.5"
+                  className="h-11 px-5 sm:px-6 rounded-full border-neo bg-sage-deep hover:bg-sage-deep/90 text-white text-sm sm:text-base font-extrabold shadow-neo-sm neo-press inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  我知道了，開始出題！
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    開始出題！
+                    <span className="hidden sm:inline">（關閉指南）</span>
+                  </span>
                 </button>
               )}
             </div>
