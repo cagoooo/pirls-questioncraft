@@ -8,12 +8,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Spark, Star } from '@/components/Neo';
+import { PillBtn, Spark, Star } from '@/components/Neo';
+import { trackGuideClick } from '@/lib/api';
 import { ExternalLink, Heart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** 阿凱老師的 BobaMe 贊助頁（AnyoneLab 平台，新台幣、可匯回台灣銀行帳戶） */
 export const BOBAME_SUPPORT_URL = 'https://cagoo.bobaboba.me';
+
+export type BobaSource =
+  | 'boba-nav'
+  | 'boba-quota'
+  | 'boba-result'
+  | 'boba-footer'
+  | 'boba-float'
+  | 'boba-ext';
 
 /**
  * 手繪奶油風珍珠奶茶小插圖 SVG（呼應站內 Neo-brutalist 粗黑線條＋暖色票）
@@ -110,9 +119,11 @@ export function BobaCupIcon({
 export function BobaSupportDialog({
   open,
   onOpenChange,
+  source = 'boba-nav',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  source?: BobaSource;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -185,6 +196,7 @@ export function BobaSupportDialog({
               href={BOBAME_SUPPORT_URL}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackGuideClick(source, 'bobame')}
               className={cn(
                 'w-full min-h-[3.5rem] px-5 py-3.5 rounded-full border-neo',
                 'flex items-center justify-center gap-2.5 text-lg font-extrabold text-ink no-underline',
@@ -212,7 +224,7 @@ export function BobaSupportDialog({
 }
 
 /**
- * 右下角可愛浮動珍奶按鈕（僅顯示在教師出題首頁，老師預覽測驗時隱藏）
+ * 右下角可愛浮動珍奶按鈕（僅顯示在教師出題首頁與擴充套件說明頁，學生頁與預覽測驗時隱藏）
  */
 export function BobaFloatingButton({
   onClick,
@@ -246,5 +258,58 @@ export function BobaFloatingButton({
         請阿凱老師喝珍奶
       </span>
     </button>
+  );
+}
+
+/**
+ * 給 Server Component（例如 /extension/ 擴充套件安裝說明頁）使用的獨立珍奶按鈕＋說明窗
+ */
+export function BobaInlineButton({
+  source = 'boba-ext',
+  label = '請喝珍奶',
+  color = 'bg-lemon',
+  className,
+}: {
+  source?: BobaSource;
+  label?: string;
+  color?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const handleOpen = () => {
+    trackGuideClick(source, 'open');
+    setOpen(true);
+  };
+  return (
+    <>
+      <PillBtn
+        color={color}
+        sm
+        className={cn('!gap-1.5 !px-3.5', className)}
+        onClick={handleOpen}
+        aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
+      >
+        <BobaCupIcon size={20} />
+        <span className="font-extrabold whitespace-nowrap">{label}</span>
+      </PillBtn>
+      <BobaSupportDialog open={open} onOpenChange={setOpen} source={source} />
+    </>
+  );
+}
+
+/**
+ * 給 Server Component（/extension/）使用的右下角浮動珍奶按鈕＋說明窗
+ */
+export function BobaFloatingWidget({ source = 'boba-ext' }: { source?: BobaSource }) {
+  const [open, setOpen] = React.useState(false);
+  const handleOpen = () => {
+    trackGuideClick(source, 'open');
+    setOpen(true);
+  };
+  return (
+    <>
+      <BobaFloatingButton onClick={handleOpen} />
+      <BobaSupportDialog open={open} onOpenChange={setOpen} source={source} />
+    </>
   );
 }

@@ -7,6 +7,7 @@ import manifest from '../../../extension/manifest.json';
 import changelog from '../../../extension/CHANGELOG.json';
 import { NeoCard } from '@/components/Neo';
 import { PirlsLogo } from '@/components/PirlsLogo';
+import { BobaFloatingWidget, BobaInlineButton } from '@/components/BobaSupport';
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 const STORE_URL = 'https://chromewebstore.google.com/detail/cfbehdinangicblpbnockoofeccmoidp';
@@ -70,7 +71,10 @@ export default function ExtensionGuidePage() {
             <span className="w-11 h-11 rounded-xl bg-cream border-neo p-1 overflow-hidden shrink-0"><PirlsLogo className="w-full h-full" /></span>
             <span className="font-extrabold leading-tight">QuestionCraft PRO<br /><span className="text-[0.875rem] font-medium text-muted-foreground">PIRLS 閱讀理解生成站</span></span>
           </Link>
-          <Link href="/" className={`${pill} bg-card px-4 py-2 text-[0.9375rem]`}>← 回網站版</Link>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <BobaInlineButton source="boba-ext" label="請喝珍奶" color="bg-lemon" />
+            <Link href="/" className={`${pill} bg-card px-4 py-2 text-[0.9375rem]`}>← 回網站版</Link>
+          </div>
         </nav>
 
         {/* Hero */}
@@ -283,6 +287,7 @@ export default function ExtensionGuidePage() {
               <a href={STORE_URL} {...ext} className={`${pill} bg-white px-3.5 py-1.5 text-[0.9375rem]`}>➕ 加到 Chrome</a>
               <a href="#install" className={`${pill} bg-white px-3.5 py-1.5 text-[0.9375rem]`}>📘 安裝步驟</a>
               <Link href="/" className={`${pill} bg-white px-3.5 py-1.5 text-[0.9375rem]`}>🌐 網站版</Link>
+              <BobaInlineButton source="boba-ext" label="請阿凱老師喝珍奶" color="bg-lemon" />
             </nav>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/15 px-6 sm:px-10 py-4 text-[0.9375rem] text-ink/80">
@@ -296,6 +301,7 @@ export default function ExtensionGuidePage() {
           </div>
         </footer>
       </div>
+      <BobaFloatingWidget source="boba-ext" />
     </div>
   );
 }

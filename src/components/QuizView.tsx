@@ -153,8 +153,9 @@ export function QuizView({
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [endedEarly, setEndedEarly] = useState(false);
 
-  // 閱讀字級 & 手機版文章收合狀態
+  // 閱讀字級、段落編號 & 手機版文章收合狀態
   const [readingFontSize, setReadingFontSize] = useState<ReadingFontSize>('md');
+  const [showParagraphNumbers, setShowParagraphNumbers] = useState(true);
   const [isMobilePassageOpen, setIsMobilePassageOpen] = useState(true);
   const [resultFilter, setResultFilter] = useState<ResultFilter>('all');
 
@@ -198,6 +199,16 @@ export function QuizView({
     () => selectedAnswers.filter((a) => a !== null).length,
     [selectedAnswers]
   );
+
+  // 將閱讀文本依空行／換行拆成段落，方便顯示「第 1 段、第 2 段…」對照閱讀引導
+  const textParagraphs = useMemo(() => {
+    if (!inputText) return [];
+    return inputText
+      .replace(/\r\n/g, '\n')
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }, [inputText]);
 
   // 允許點擊跳轉的最大題號：已答過的題目與下一題最前線
   const maxReachableIndex = useMemo(() => {
@@ -499,6 +510,73 @@ export function QuizView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quizState]);
+
+  // 電腦版鍵盤快捷鍵：1-4 / A-D 選選項、Enter / → 下一題（或看結果）、← 上一題
+  useEffect(() => {
+    if (quizState !== 'answering' || !currentQuestion) return;
+    if (isExitConfirmOpen || isQuizImageDialogOpen) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (!isCurrentQuestionAnswered) {
+        const optionMap: Record<string, number> = {
+          '1': 0, a: 0,
+          '2': 1, b: 1,
+          '3': 2, c: 2,
+          '4': 3, d: 3,
+        };
+        if (key in optionMap) {
+          const idx = optionMap[key];
+          if (idx < currentQuestion.options.length) {
+            e.preventDefault();
+            handleOptionChange(idx.toString());
+          }
+          return;
+        }
+      }
+
+      if (e.key === 'ArrowLeft' && currentQuestionIndex > 0) {
+        e.preventDefault();
+        goToPreviousQuestion();
+        return;
+      }
+
+      if ((e.key === 'Enter' || e.key === 'ArrowRight') && isCurrentQuestionAnswered) {
+        // 若焦點正在某顆按鈕上，讓原生 Enter 點擊行為生效（避免誤觸下一題）
+        if (e.key === 'Enter' && target?.tagName === 'BUTTON') return;
+        e.preventDefault();
+        if (currentQuestionIndex === questionsOutput.questions.length - 1) {
+          handleFinishQuiz();
+        } else {
+          goToNextQuestion();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    quizState,
+    currentQuestion,
+    currentQuestionIndex,
+    isCurrentQuestionAnswered,
+    isExitConfirmOpen,
+    isQuizImageDialogOpen,
+    questionsOutput.questions.length,
+  ]);
 
   const handleShareResultsPdf = async () => {
     if (!quizResults) {
@@ -1011,7 +1089,24 @@ export function QuizView({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {/* 段落編號開關（文章有 2 段以上才顯示，方便對照閱讀引導的「第 X 段」） */}
+                    {hasText && !hasImages && textParagraphs.length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowParagraphNumbers((v) => !v)}
+                        aria-pressed={showParagraphNumbers}
+                        title="開啟或關閉段落編號，方便對照閱讀引導找第幾段"
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-full border-neo px-3 py-1 text-xs sm:text-sm font-extrabold shadow-neo-sm transition-colors',
+                          showParagraphNumbers ? 'bg-lemon text-ink' : 'bg-card text-ink-soft hover:bg-cream'
+                        )}
+                      >
+                        <span>¶</span>
+                        <span>段號 {showParagraphNumbers ? '開' : '關'}</span>
+                      </button>
+                    )}
+
                     {/* 文字大小調整鈕 */}
                     {hasText && !hasImages && (
                       <div
@@ -1106,8 +1201,27 @@ export function QuizView({
                       ))}
                     </div>
                   ) : hasText ? (
-                    <article className={cn('whitespace-pre-wrap text-ink font-medium', READING_FONT_CLASS[readingFontSize])}>
-                      {inputText}
+                    <article className={cn('text-ink font-medium', READING_FONT_CLASS[readingFontSize])}>
+                      {textParagraphs.length >= 2 && showParagraphNumbers ? (
+                        <div className="space-y-4">
+                          {textParagraphs.map((para, pIdx) => (
+                            <div
+                              key={pIdx}
+                              className="group flex items-start gap-3 rounded-[16px] px-2.5 py-1.5 -mx-2.5 hover:bg-cream/80 transition-colors"
+                            >
+                              <span
+                                className="shrink-0 mt-1.5 inline-flex items-center justify-center min-w-[2.1rem] h-7 px-1.5 rounded-lg bg-lemon/80 border border-ink/80 text-xs sm:text-sm font-extrabold text-ink tabular-nums shadow-[0_2px_0_#3D2E1E]"
+                                aria-label={`第 ${pIdx + 1} 段`}
+                              >
+                                {pIdx + 1}
+                              </span>
+                              <p className="flex-1 m-0">{para}</p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="whitespace-pre-wrap">{inputText}</div>
+                      )}
                     </article>
                   ) : null}
                 </div>
@@ -1230,12 +1344,7 @@ export function QuizView({
                     role="status"
                     aria-live="polite"
                   >
-                    <p
-                      className={cn(
-                        'font-extrabold text-lg sm:text-xl flex items-center gap-2',
-                        isAnswerCorrect ? 'text-sage-deep' : 'text-destructive'
-                      )}
-                    >
+                    <p className={cn('font-extrabold text-lg sm:text-xl flex items-center gap-2', isAnswerCorrect ? 'text-sage-deep' : 'text-destructive')}>
                       <span>{isAnswerCorrect ? '🎉' : '💡'}</span>
                       <span>
                         {isAnswerCorrect
@@ -1246,8 +1355,7 @@ export function QuizView({
                     {currentQuestion.explanation && (
                       <div className="rounded-[14px] bg-cream/95 border border-dashed border-ink/40 p-3.5 space-y-1">
                         <p className="font-extrabold text-sm sm:text-base text-ink flex items-center gap-1.5">
-                          <Sparkles className="h-4 w-4 text-coral" />
-                          閱讀引導
+                          <Sparkles className="h-4 w-4 text-coral" />閱讀引導：
                         </p>
                         <p className="text-base leading-[1.75] text-ink-soft whitespace-pre-wrap">
                           {currentQuestion.explanation}
@@ -1291,6 +1399,27 @@ export function QuizView({
                     <ArrowRight className="ml-2 h-5 w-5" />
                   </Button>
                 )}
+              </div>
+
+              {/* 桌機鍵盤快捷鍵小提示（手機隱藏） */}
+              <div className="hidden lg:flex items-center justify-center gap-4 mt-3.5 pt-2 text-sm text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  ⌨️ 快捷鍵：
+                  <kbd className="rounded-md border border-ink/40 bg-cream px-1.5 py-0.5 font-mono text-xs font-bold text-ink">A–D</kbd>
+                  或
+                  <kbd className="rounded-md border border-ink/40 bg-cream px-1.5 py-0.5 font-mono text-xs font-bold text-ink">1–4</kbd>
+                  作答
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <kbd className="rounded-md border border-ink/40 bg-cream px-1.5 py-0.5 font-mono text-xs font-bold text-ink">Enter</kbd>
+                  /
+                  <kbd className="rounded-md border border-ink/40 bg-cream px-1.5 py-0.5 font-mono text-xs font-bold text-ink">→</kbd>
+                  下一題
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <kbd className="rounded-md border border-ink/40 bg-cream px-1.5 py-0.5 font-mono text-xs font-bold text-ink">←</kbd>
+                  上一題
+                </span>
               </div>
             </NeoCard>
           </div>

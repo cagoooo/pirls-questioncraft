@@ -12,7 +12,7 @@ import { QuizView } from '@/components/QuizView';
 import { TurnstileGate } from '@/components/TurnstileGate';
 import { ShareDialog } from '@/components/ShareDialog';
 import { HelpDialog } from '@/components/HelpDialog';
-import { BobaCupIcon, BobaFloatingButton, BobaSupportDialog } from '@/components/BobaSupport';
+import { BobaCupIcon, BobaFloatingButton, BobaSupportDialog, type BobaSource } from '@/components/BobaSupport';
 import { ExtensionGuideCard, ExtensionBanner, LastOneHint, localGuideMessage, quotaGuideKind, type QuotaGuide } from '@/components/ExtensionGuideCard';
 import { NeoCard, PillBtn, Star, Squiggle, Spark, PIRLS_LEVEL_META, type PirlsLevel } from '@/components/Neo';
 import {
@@ -157,6 +157,17 @@ const QUESTION_MODES: Record<QuestionMode, { n: number; d: string; dist: [string
   },
 };
 
+/** 2026-12-26：給第一次造訪、手邊還沒準備課文的老師「一鍵體驗」用的精選四段短文 */
+const SAMPLE_READING_PASSAGE = `山丘上的小小圖書角
+
+小鎮後方的山丘上，有一棵已經活了一百年的大樟樹。每天下午放學時，樹下的長木椅總是擠滿等公車的小學生，但大家常常只低頭踢石子，覺得等車的時間又長又無聊。
+
+四年級的小安發現這件事後，回家把看過的十本繪本和自然小百科整理進一個防水木箱，並在木箱蓋子上畫了一隻戴眼鏡的貓頭鷹，寫著：「等車免費看，看完放回原位，也歡迎交換你喜歡的書！」隔天一早，他和爸爸一起把木箱固定在大樟樹旁的長椅邊。
+
+第一個星期，木箱裡原本只有十本書，到了月底竟然變成了二十八本。有人放進了恐龍百科，有人留下手寫的書籤，上面寫著：「這本故事超好笑，推薦給下一位同學！」原本安靜的公車站牌下，開始常常聽見孩子們討論故事劇情的笑聲。
+
+後來一場大雨淋濕了木箱的角落，大家擔心書會受潮。小安和幾位同學週末相約，用家裡多出來的透明瓦楞板替木箱加裝了一頂小小的斜屋頂。小安看著重新變得乾爽的圖書角，心裡想著：原來分享一本書，不只趕走了無聊，還讓整個山丘變得更溫暖了。`;
+
 export default function PIRLSQuestionCraftPage() {
   const [inputMode, setInputMode] = useState<InputMode>('image');
   const [imageFiles, setImageFiles] = useState<File[]>([]);
@@ -186,6 +197,12 @@ export default function PIRLSQuestionCraftPage() {
 
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   const [isBobaDialogOpen, setIsBobaDialogOpen] = useState(false);
+  const [bobaSource, setBobaSource] = useState<BobaSource>('boba-nav');
+  const openBobaDialog = useCallback((source: BobaSource) => {
+    setBobaSource(source);
+    trackGuideClick(source, 'open');
+    setIsBobaDialogOpen(true);
+  }, []);
   const [isSharingQuiz, setIsSharingQuiz] = useState(false);
   const [currentShareLink, setCurrentShareLink] = useState('');
   const [currentDashboardLink, setCurrentDashboardLink] = useState('');
@@ -324,6 +341,20 @@ export default function PIRLSQuestionCraftPage() {
     setIsQuizActive(false);
     setCurrentShareLink('');
   }, []);
+
+  const handleUseSamplePassage = useCallback(() => {
+    setInputMode('text');
+    setImageFiles([]);
+    setInputText(SAMPLE_READING_PASSAGE);
+    setGeneratedQuestionsOutput(null);
+    setError(null);
+    setIsQuizActive(false);
+    setCurrentShareLink('');
+    toast({
+      title: '已填入範例短文《山丘上的小小圖書角》',
+      description: '現在可直接選題數與年級，按下方大按鈕體驗 AI 生成 PIRLS 題組！',
+    });
+  }, [toast]);
 
   const handleGenerateQuestions = useCallback(async () => {
     if (!isGoogleUser(authUser)) {
@@ -679,7 +710,7 @@ export default function PIRLSQuestionCraftPage() {
               color="bg-lemon"
               sm
               className="!gap-1.5 !px-3.5"
-              onClick={() => setIsBobaDialogOpen(true)}
+              onClick={() => openBobaDialog('boba-nav')}
               aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
               title="免費額度由阿凱老師自費維持，歡迎請喝珍奶補血"
             >
@@ -770,7 +801,7 @@ export default function PIRLSQuestionCraftPage() {
         {!isQuizActive && !generatedQuestionsOutput && !isLoading && (
           <div className="mt-6 grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-5 xl:gap-7">
             {/* Upload card */}
-            <NeoCard className="p-6">
+            <NeoCard className="p-6 flex flex-col">
               <div className="flex justify-between items-center flex-wrap gap-3 mb-5">
                 <div>
                   <div className="text-[0.8125rem] font-extrabold tracking-[0.15em] text-muted-foreground mb-1">STEP 01</div>
@@ -797,17 +828,43 @@ export default function PIRLSQuestionCraftPage() {
               </div>
 
               {inputMode === 'image' ? (
-                <FileUpload
-                  onFilesSelected={handleImageFilesChange}
-                  isLoading={isLoading || isAnyDownloading}
-                />
+                <div className="space-y-3">
+                  <FileUpload
+                    onFilesSelected={handleImageFilesChange}
+                    isLoading={isLoading || isAnyDownloading}
+                  />
+                  {imageFiles.length === 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-dashed border-ink/40 bg-cream/70 px-4 py-2.5">
+                      <span className="text-sm font-bold text-ink-soft">手邊剛好沒有課文照片？先用內建短文試玩看看！</span>
+                      <button
+                        type="button"
+                        onClick={handleUseSamplePassage}
+                        disabled={isLoading || isAnyDownloading}
+                        className="inline-flex items-center gap-1.5 rounded-full border-neo bg-lemon hover:bg-lemon/80 px-3.5 py-1.5 text-sm font-extrabold text-ink shadow-neo-sm neo-press transition-all"
+                      >
+                        <span>📖</span> 試試範例短文 →
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
-                <div ref={textInputAreaRef}>
+                <div ref={textInputAreaRef} className="flex-1 flex flex-col">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-ink-soft">貼上 200～1000 字文章效果最好</span>
+                    <button
+                      type="button"
+                      onClick={handleUseSamplePassage}
+                      disabled={isLoading || isAnyDownloading}
+                      className="inline-flex items-center gap-1.5 rounded-full border-neo bg-lemon hover:bg-lemon/80 px-3.5 py-1.5 text-sm font-extrabold text-ink shadow-neo-sm neo-press transition-all"
+                    >
+                      <span>📖</span> 填入範例短文試試看
+                    </button>
+                  </div>
                   <Textarea
                     placeholder="請在此貼上您想出題的文章內容…"
                     value={inputText}
                     onChange={handleInputTextChange}
-                    className="w-full min-h-[220px] bg-cream border-[2px] border-ink rounded-[18px] p-4 text-[1rem] leading-[1.7] text-ink resize-y focus-visible:ring-0 focus-visible:ring-offset-0"
+                    className="w-full flex-1 min-h-[260px] md:min-h-[380px] bg-cream border-[2px] border-ink rounded-[18px] p-4 text-[1rem] leading-[1.75] text-ink resize-y focus-visible:ring-0 focus-visible:ring-offset-0"
                     disabled={isLoading}
                   />
                   <div className="mt-2.5 flex justify-between text-sm text-muted-foreground">
@@ -928,7 +985,7 @@ export default function PIRLSQuestionCraftPage() {
             </div>
             <button
               type="button"
-              onClick={() => setIsBobaDialogOpen(true)}
+              onClick={() => openBobaDialog('boba-quota')}
               aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
               className={cn(
                 'group shrink-0 inline-flex items-center justify-center gap-2.5 self-start lg:self-center',
@@ -1005,7 +1062,7 @@ export default function PIRLSQuestionCraftPage() {
         {/* ===== Loading Bar ===== */}
         {isLoading && (
           <div ref={loadingSectionRef} className="mt-6">
-            <NeoCard className="p-6">
+            <NeoCard className="p-6 flex flex-col">
               <div className="flex items-center gap-3.5 mb-4">
                 <div
                   className="w-12 h-12 rounded-2xl bg-lemon border-neo flex items-center justify-center text-2xl shadow-neo-sm animate-pirls-spin"
@@ -1074,7 +1131,7 @@ export default function PIRLSQuestionCraftPage() {
             {!isQuizActive && (
               <>
                 {/* Result header：四層次分布 */}
-                <NeoCard className="p-6">
+                <NeoCard className="p-6 flex flex-col">
                   <div className="flex justify-between items-center flex-wrap gap-4">
                     <div className="min-w-0">
                       <span className="inline-flex items-center gap-2 bg-sage/55 border-neo rounded-full px-3 py-1 text-sm font-extrabold mb-2.5">
@@ -1089,7 +1146,7 @@ export default function PIRLSQuestionCraftPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setIsBobaDialogOpen(true)}
+                      onClick={() => openBobaDialog('boba-result')}
                       aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
                       className={cn(
                         'group inline-flex items-center gap-2 px-4 py-2.5 rounded-full border-neo',
@@ -1170,6 +1227,7 @@ export default function PIRLSQuestionCraftPage() {
                         isSharingQuiz={isSharingQuiz}
                         currentShareLink={currentShareLink}
                         currentDashboardLink={currentDashboardLink}
+                        quizTitle={generatedQuestionsOutput.title}
                       />
                     </div>
                   </div>
@@ -1242,7 +1300,7 @@ export default function PIRLSQuestionCraftPage() {
               color="bg-cream"
               sm
               className="!gap-1.5"
-              onClick={() => setIsBobaDialogOpen(true)}
+              onClick={() => openBobaDialog('boba-footer')}
               aria-label="請阿凱老師喝杯珍珠奶茶（贊助說明）"
             >
               <BobaCupIcon size={20} />
@@ -1253,8 +1311,8 @@ export default function PIRLSQuestionCraftPage() {
       </div>
 
       {/* 教師端專屬：可愛浮動珍奶贊助鈕與說明彈窗（預覽測驗時自動隱藏） */}
-      {!isQuizActive && <BobaFloatingButton onClick={() => setIsBobaDialogOpen(true)} />}
-      <BobaSupportDialog open={isBobaDialogOpen} onOpenChange={setIsBobaDialogOpen} />
+      {!isQuizActive && <BobaFloatingButton onClick={() => openBobaDialog('boba-float')} />}
+      <BobaSupportDialog open={isBobaDialogOpen} onOpenChange={setIsBobaDialogOpen} source={bobaSource} />
     </div>
   );
 }
