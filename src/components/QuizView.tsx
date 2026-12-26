@@ -5,15 +5,30 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Image from 'next/image';
 import type { GeneratePirlsQuestionsOutput } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Badge, badgeVariants } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
-import { ArrowLeft, ArrowRight, XCircle, BookOpen, CheckCircle, AlertTriangle, CheckSquare, RotateCcw, LogOut, FileText, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  XCircle,
+  BookOpen,
+  CheckCircle,
+  CheckSquare,
+  RotateCcw,
+  LogOut,
+  FileText,
+  Loader2,
+  ZoomIn,
+  ZoomOut,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Search,
+} from 'lucide-react';
 import type { VariantProps } from 'class-variance-authority';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import {
   Accordion,
@@ -21,12 +36,12 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { Progress } from '@/components/ui/progress';
 import type { Toast } from '@/hooks/use-toast';
 import { exportQuizResultsToPDF } from '@/lib/generateQuizResultsPdf';
 import { submitQuizAnswer, type StudentAnswerSubmission } from '@/lib/api';
 import type { StudentInfo } from '@/app/quiz/page';
 import { QuizEndScreen } from '@/components/QuizEndScreen';
+import { NeoCard, PIRLS_LEVEL_META, type PirlsLevel } from '@/components/Neo';
 import { saveQuizProgress, clearQuizProgress, setQuizAnswering, getOrCreateSubmitId, clearSubmitId } from '@/lib/quizSession';
 import { SubmitStatusBox, type SubmitStatus } from '@/components/SubmitStatusBox';
 import {
@@ -39,7 +54,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-
 
 type PirlsQuestion = GeneratePirlsQuestionsOutput['questions'][0];
 type ProgressCallback = (progress: number, message: string) => void;
@@ -63,7 +77,15 @@ interface QuizViewProps {
   isGeneratingQuizResultsPdf: boolean;
 }
 
-const pirlsLevelDetails: Record<PirlsQuestion['pirlsLevel'], { label: string; icon?: React.ElementType; badgeVariant: VariantProps<typeof badgeVariants>['variant'], borderColorClass: string }> = {
+const pirlsLevelDetails: Record<
+  PirlsQuestion['pirlsLevel'],
+  {
+    label: string;
+    icon?: React.ElementType;
+    badgeVariant: VariantProps<typeof badgeVariants>['variant'];
+    borderColorClass: string;
+  }
+> = {
   'locate & retrieve': { label: '訊息提取與檢索', badgeVariant: 'pirlsLocate', borderColorClass: 'border-blue-500' },
   'make straightforward inferences': { label: '直接推論', badgeVariant: 'pirlsInfer', borderColorClass: 'border-green-500' },
   'interpret & integrate': { label: '詮釋與整合', badgeVariant: 'pirlsInterpret', borderColorClass: 'border-yellow-500' },
@@ -83,6 +105,14 @@ interface QuizResultItem {
 }
 
 type QuizState = 'answering' | 'results' | 'ended';
+type ReadingFontSize = 'sm' | 'md' | 'lg';
+type ResultFilter = 'all' | 'wrong' | 'correct';
+
+const READING_FONT_CLASS: Record<ReadingFontSize, string> = {
+  sm: 'text-base lg:text-[1.05rem] leading-[1.9]',
+  md: 'text-[1.0625rem] sm:text-lg lg:text-[1.2rem] leading-[1.95]',
+  lg: 'text-xl sm:text-[1.3rem] lg:text-[1.42rem] leading-[2]',
+};
 
 const MIN_SCALE = 0.3;
 const MAX_SCALE = 4;
@@ -101,7 +131,7 @@ export function QuizView({
   toast,
   showFileGenerationProgress,
   updateFileGenerationProgress,
-  isGeneratingQuizResultsPdf
+  isGeneratingQuizResultsPdf,
 }: QuizViewProps) {
   const questionCount = questionsOutput.questions.length;
   const resumeOk = !!initialProgress && initialProgress.answers.length === questionCount;
@@ -117,9 +147,17 @@ export function QuizView({
   const [quizResults, setQuizResults] = useState<QuizResultItem[] | null>(null);
   const quizResultsTopRef = useRef<HTMLDivElement>(null);
   const [isSharingPdfInternal, setIsSharingPdfInternal] = useState(false);
-  const [isCurrentQuestionAnswered, setIsCurrentQuestionAnswered] = useState(false);
+  const [isCurrentQuestionAnswered, setIsCurrentQuestionAnswered] = useState(
+    () => (resumeOk ? initialProgress!.answers[Math.min(Math.max(initialProgress!.currentIndex, 0), questionCount - 1)] !== null : false)
+  );
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [endedEarly, setEndedEarly] = useState(false);
+
+  // 閱讀字級 & 手機版文章收合狀態
+  const [readingFontSize, setReadingFontSize] = useState<ReadingFontSize>('md');
+  const [isMobilePassageOpen, setIsMobilePassageOpen] = useState(true);
+  const [resultFilter, setResultFilter] = useState<ResultFilter>('all');
+
   // v0.3.9：交卷狀態（送出中／已送到／送不出去），送不出去時讓學生按「再送一次」
   const [submitStatus, setSubmitStatus] = useState<SubmitStatus>('none');
   const pendingSubmissionRef = useRef<StudentAnswerSubmission | null>(null);
@@ -136,7 +174,6 @@ export function QuizView({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [submitStatus]);
 
-
   // State for quiz image dialog
   const [isQuizImageDialogOpen, setIsQuizImageDialogOpen] = useState(false);
   const [selectedQuizImageForDialog, setSelectedQuizImageForDialog] = useState<string | null>(null);
@@ -146,17 +183,32 @@ export function QuizView({
   const panQuizStartRef = useRef({ x: 0, y: 0 });
   const quizImageDisplayAreaRef = useRef<HTMLDivElement>(null);
 
-
   const currentQuestion = useMemo(() => {
     return questionsOutput.questions[currentQuestionIndex];
   }, [questionsOutput, currentQuestionIndex]);
 
-  const levelDetail = useMemo(() => {
+  const currentLevelMeta = useMemo(() => {
     if (quizState === 'answering' && currentQuestion) {
-      return pirlsLevelDetails[currentQuestion.pirlsLevel];
+      return PIRLS_LEVEL_META[currentQuestion.pirlsLevel as PirlsLevel] ?? null;
     }
     return null;
   }, [currentQuestion, quizState]);
+
+  const answeredCount = useMemo(
+    () => selectedAnswers.filter((a) => a !== null).length,
+    [selectedAnswers]
+  );
+
+  // 允許點擊跳轉的最大題號：已答過的題目與下一題最前線
+  const maxReachableIndex = useMemo(() => {
+    let farthest = 0;
+    for (let i = 0; i < selectedAnswers.length; i++) {
+      if (selectedAnswers[i] !== null) {
+        farthest = Math.min(i + 1, questionCount - 1);
+      }
+    }
+    return Math.max(farthest, currentQuestionIndex);
+  }, [selectedAnswers, currentQuestionIndex, questionCount]);
 
   useEffect(() => {
     if (imageFilesDataURIs && imageFilesDataURIs.length > 0) {
@@ -164,7 +216,7 @@ export function QuizView({
     } else if (imageFiles && imageFiles.length > 0) {
       const generatePreviews = async () => {
         const previews = await Promise.all(
-          imageFiles.map(file => {
+          imageFiles.map((file) => {
             return new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () => resolve(reader.result as string);
@@ -191,7 +243,7 @@ export function QuizView({
   // 學生作答頁：每答一題、每換一題就把進度存在這台裝置，頁面不小心關掉也能接著作答
   useEffect(() => {
     if (!endScreen || !quizId || !studentInfo || quizState !== 'answering') return;
-    if (!selectedAnswers.some(a => a !== null)) return;
+    if (!selectedAnswers.some((a) => a !== null)) return;
     saveQuizProgress(quizId, { studentInfo, answers: selectedAnswers, currentIndex: currentQuestionIndex });
   }, [endScreen, quizId, studentInfo, quizState, selectedAnswers, currentQuestionIndex]);
 
@@ -203,11 +255,11 @@ export function QuizView({
   }, [endScreen, quizState]);
 
   useEffect(() => {
-    if(previousQuestionIndex !== currentQuestionIndex) {
+    if (previousQuestionIndex !== currentQuestionIndex) {
       setPreviousQuestionIndex(currentQuestionIndex);
       setIsCurrentQuestionAnswered(selectedAnswers[currentQuestionIndex] !== null);
     }
-  }, [currentQuestionIndex, previousQuestionIndex, selectedAnswers]); 
+  }, [currentQuestionIndex, previousQuestionIndex, selectedAnswers]);
 
   const handleQuizImageClick = (imageUrl: string) => {
     setSelectedQuizImageForDialog(imageUrl);
@@ -219,13 +271,8 @@ export function QuizView({
 
   const handleDialogQuizImageWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
     event.preventDefault();
-    setDialogQuizImageScale(prevScale => {
-      let newScale;
-      if (event.deltaY < 0) {
-        newScale = prevScale + SCALE_STEP;
-      } else {
-        newScale = prevScale - SCALE_STEP;
-      }
+    setDialogQuizImageScale((prevScale) => {
+      const newScale = event.deltaY < 0 ? prevScale + SCALE_STEP : prevScale - SCALE_STEP;
       const clampedScale = Math.min(Math.max(newScale, MIN_SCALE), MAX_SCALE);
       if (clampedScale === 1) {
         setQuizImageOffset({ x: 0, y: 0 });
@@ -234,16 +281,18 @@ export function QuizView({
     });
   }, []);
 
-  const zoomInQuizDialog = () => setDialogQuizImageScale(s => {
-    const newScale = Math.min(s + SCALE_STEP, MAX_SCALE);
-    if (newScale === 1) setQuizImageOffset({ x: 0, y: 0 });
-    return newScale;
-  });
-  const zoomOutQuizDialog = () => setDialogQuizImageScale(s => {
-    const newScale = Math.max(s - SCALE_STEP, MIN_SCALE);
-    if (newScale === 1) setQuizImageOffset({ x: 0, y: 0 });
-    return newScale;
-  });
+  const zoomInQuizDialog = () =>
+    setDialogQuizImageScale((s) => {
+      const newScale = Math.min(s + SCALE_STEP, MAX_SCALE);
+      if (newScale === 1) setQuizImageOffset({ x: 0, y: 0 });
+      return newScale;
+    });
+  const zoomOutQuizDialog = () =>
+    setDialogQuizImageScale((s) => {
+      const newScale = Math.max(s - SCALE_STEP, MIN_SCALE);
+      if (newScale === 1) setQuizImageOffset({ x: 0, y: 0 });
+      return newScale;
+    });
   const resetQuizZoomDialog = () => {
     setDialogQuizImageScale(1);
     setQuizImageOffset({ x: 0, y: 0 });
@@ -295,11 +344,10 @@ export function QuizView({
     };
   }, [isQuizImagePanning]);
 
-
   const handleOptionChange = (value: string) => {
     if (isCurrentQuestionAnswered) return;
     const answerIndex = parseInt(value, 10);
-    setSelectedAnswers(prev => {
+    setSelectedAnswers((prev) => {
       const newAnswers = [...prev];
       newAnswers[currentQuestionIndex] = answerIndex;
       return newAnswers;
@@ -307,17 +355,25 @@ export function QuizView({
     setIsCurrentQuestionAnswered(true);
   };
 
+  const jumpToQuestion = (targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex >= questionCount) return;
+    if (targetIndex > maxReachableIndex) return;
+    if (targetIndex === currentQuestionIndex) return;
+    setPreviousQuestionIndex(currentQuestionIndex);
+    setCurrentQuestionIndex(targetIndex);
+  };
+
   const goToNextQuestion = () => {
     if (currentQuestionIndex < questionsOutput.questions.length - 1) {
       setPreviousQuestionIndex(currentQuestionIndex);
-      setCurrentQuestionIndex(prev => prev + 1);
+      setCurrentQuestionIndex((prev) => prev + 1);
     }
   };
 
   const goToPreviousQuestion = () => {
     if (currentQuestionIndex > 0) {
       setPreviousQuestionIndex(currentQuestionIndex);
-      setCurrentQuestionIndex(prev => prev - 1);
+      setCurrentQuestionIndex((prev) => prev - 1);
     }
   };
 
@@ -335,16 +391,17 @@ export function QuizView({
       };
     });
     setQuizResults(results);
+    setResultFilter('all');
     setQuizState(nextState);
 
     // B.16: 從共享連結進入且有 studentInfo → 寫一筆 submission，best-effort（失敗不擋學生看結果）
     // 提早結束、一題都沒答時不送，避免老師儀表板多一筆 0 分紀錄
-    const answeredCount = selectedAnswers.filter(a => a !== null).length;
-    if (quizId && studentInfo && answeredCount > 0) {
-      const correctCount = results.filter(r => r.isCorrect).length;
+    const answeredTotal = selectedAnswers.filter((a) => a !== null).length;
+    if (quizId && studentInfo && answeredTotal > 0) {
+      const correctCount = results.filter((r) => r.isCorrect).length;
       const totalCount = results.length;
       const pirlsLevelStats: Record<string, { correct: number; total: number }> = {};
-      results.forEach(r => {
+      results.forEach((r) => {
         const stat = pirlsLevelStats[r.pirlsLevel] ?? { correct: 0, total: 0 };
         stat.total += 1;
         if (r.isCorrect) stat.correct += 1;
@@ -408,6 +465,7 @@ export function QuizView({
     setQuizState('answering');
     setIsCurrentQuestionAnswered(false);
     setEndedEarly(false);
+    setResultFilter('all');
     // 「再做一次」是新的一份作答：作廢還在送的這次、換一個新的交卷編號
     submitRunRef.current++;
     pendingSubmissionRef.current = null;
@@ -444,7 +502,7 @@ export function QuizView({
 
   const handleShareResultsPdf = async () => {
     if (!quizResults) {
-      toast({ title: "錯誤", description: "沒有測驗結果可供分享。", variant: "destructive" });
+      toast({ title: '錯誤', description: '沒有測驗結果可供分享。', variant: 'destructive' });
       return;
     }
     setIsSharingPdfInternal(true);
@@ -460,9 +518,9 @@ export function QuizView({
       );
     } catch (error: any) {
       toast({
-        title: "分享結果失敗",
+        title: '分享結果失敗',
         description: `無法產生結果 PDF: ${error.message || '未知錯誤'}`,
-        variant: "destructive",
+        variant: 'destructive',
       });
       updateFileGenerationProgress(0, `結果 PDF 產生失敗: ${error.message || '未知錯誤'}`);
     } finally {
@@ -471,24 +529,25 @@ export function QuizView({
     }
   };
 
-  const currentSelectedValue = selectedAnswers[currentQuestionIndex] !== null
-    ? selectedAnswers[currentQuestionIndex]?.toString()
-    : undefined;
+  const currentSelectedValue =
+    selectedAnswers[currentQuestionIndex] !== null
+      ? selectedAnswers[currentQuestionIndex]?.toString()
+      : undefined;
 
   const getAnimationClass = () => {
     if (previousQuestionIndex === null || previousQuestionIndex === currentQuestionIndex) {
-      return "animate-in fade-in-25 duration-300";
+      return 'animate-in fade-in-25 duration-200';
     }
     if (currentQuestionIndex > previousQuestionIndex) {
-      return "animate-in slide-in-from-right-8 fade-in-0 duration-300";
+      return 'animate-in slide-in-from-right-6 fade-in-0 duration-200';
     }
     if (currentQuestionIndex < previousQuestionIndex) {
-      return "animate-in slide-in-from-left-8 fade-in-0 duration-300";
+      return 'animate-in slide-in-from-left-6 fade-in-0 duration-200';
     }
-    return "";
+    return '';
   };
 
-
+  // ===== 結束畫面 =====
   if (quizState === 'ended' && quizResults) {
     return (
       <QuizEndScreen
@@ -506,21 +565,24 @@ export function QuizView({
     );
   }
 
+  // ===== 測驗結果畫面（寬版雙欄 Neo 設計）=====
   if (quizState === 'results' && quizResults) {
     const totalQuestions = quizResults.length;
-    const totalCorrect = quizResults.filter(r => r.isCorrect).length;
-    const overallScore = totalQuestions > 0 ? (totalCorrect / totalQuestions) * 100 : 0;
+    const totalCorrect = quizResults.filter((r) => r.isCorrect).length;
+    const totalUnanswered = quizResults.filter((r) => r.userAnswerIndex === null).length;
+    const totalWrong = totalQuestions - totalCorrect - totalUnanswered;
+    const overallScore = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
 
-    const pirlsScores: Record<string, { correct: number, total: number, label: string }> = {};
-    (Object.keys(pirlsLevelDetails) as Array<PirlsQuestion['pirlsLevel']>).forEach(levelKey => {
-        pirlsScores[levelKey] = {
-            correct: 0,
-            total: 0,
-            label: pirlsLevelDetails[levelKey].label
-        };
+    const pirlsScores: Record<string, { correct: number; total: number; label: string }> = {};
+    (Object.keys(pirlsLevelDetails) as Array<PirlsQuestion['pirlsLevel']>).forEach((levelKey) => {
+      pirlsScores[levelKey] = {
+        correct: 0,
+        total: 0,
+        label: pirlsLevelDetails[levelKey].label,
+      };
     });
 
-    quizResults.forEach(result => {
+    quizResults.forEach((result) => {
       if (pirlsScores[result.pirlsLevel]) {
         pirlsScores[result.pirlsLevel].total++;
         if (result.isCorrect) {
@@ -529,211 +591,514 @@ export function QuizView({
       }
     });
 
+    const filteredResults = quizResults
+      .map((r, index) => ({ r, index }))
+      .filter(({ r }) => {
+        if (resultFilter === 'wrong') return !r.isCorrect;
+        if (resultFilter === 'correct') return r.isCorrect;
+        return true;
+      });
+
+    const defaultOpenWrong = quizResults
+      .map((r, i) => (r.isCorrect ? null : `result-${i}`))
+      .filter((v): v is string => v !== null);
+
+    const scoreBannerEmoji = overallScore >= 90 ? '🏆' : overallScore >= 70 ? '🌟' : overallScore >= 50 ? '👍' : '📚';
+    const scoreBannerText =
+      overallScore >= 90
+        ? '太厲害了，幾乎滿分！'
+        : overallScore >= 70
+          ? '表現很棒，繼續保持！'
+          : overallScore >= 50
+            ? '不錯喔，再把錯題看一次！'
+            : '一起對照閱讀引導再練習一次！';
+
     return (
-      <Card
+      <div
         ref={quizResultsTopRef}
-        className="w-full border-neo shadow-neo-lg rounded-[24px] animate-in fade-in-50 slide-in-from-bottom-8 duration-500"
+        className="w-full space-y-5 lg:space-y-6 animate-in fade-in-50 slide-in-from-bottom-6 duration-500"
       >
-        <CardHeader className="flex flex-col sm:flex-row justify-between items-center gap-2">
-          <div className="flex items-center">
-            <CheckSquare className="h-7 w-7 mr-3 text-primary" />
-            <CardTitle>測驗結果</CardTitle>
+        {/* 頂部成績總覽 Hero 卡 */}
+        <NeoCard className="p-5 sm:p-7 lg:p-9 bg-lemon/80 relative overflow-hidden">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-7 text-center sm:text-left">
+              {/* 成績甜甜圈 */}
+              <div
+                className="relative w-32 h-32 sm:w-36 sm:h-36 lg:w-40 lg:h-40 shrink-0 rounded-full border-neo shadow-neo-sm"
+                style={{ background: `conic-gradient(#5E9968 ${overallScore * 3.6}deg, #E5DBC8 0deg)` }}
+                role="img"
+                aria-label={`答對率 ${overallScore}%`}
+              >
+                <div className="absolute inset-3 rounded-full bg-cream border-neo flex flex-col items-center justify-center text-ink">
+                  <span className="text-3xl sm:text-4xl font-extrabold tabular-nums">{overallScore}%</span>
+                  <span className="text-xs sm:text-sm font-bold text-ink-soft">答對率</span>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-cream border-neo px-3.5 py-1 text-sm font-extrabold shadow-neo-sm">
+                  <CheckSquare className="h-4 w-4 text-sage-deep" />
+                  測驗完成成績單
+                </div>
+                <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-ink flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                  <span aria-hidden>{scoreBannerEmoji}</span>
+                  <span>{scoreBannerText}</span>
+                </h2>
+                <p className="text-base sm:text-lg font-bold text-ink-soft">
+                  總共 <b className="text-ink tabular-nums">{totalQuestions}</b> 題，答對{' '}
+                  <b className="text-sage-deep tabular-nums">{totalCorrect}</b> 題
+                  {totalWrong > 0 && (
+                    <>
+                      ，答錯 <b className="text-destructive tabular-nums">{totalWrong}</b> 題
+                    </>
+                  )}
+                  {totalUnanswered > 0 && (
+                    <>
+                      ，未作答 <b className="text-ink tabular-nums">{totalUnanswered}</b> 題
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* 操作按鈕列 */}
+            <div className="flex flex-wrap gap-2.5 justify-center lg:justify-end shrink-0">
+              <Button
+                variant="outline"
+                onClick={handleShareResultsPdf}
+                disabled={isSharingPdfInternal || isGeneratingQuizResultsPdf}
+                className="h-12 px-5 text-base font-extrabold border-neo rounded-full bg-card hover:bg-cream shadow-neo-sm neo-press"
+              >
+                {isSharingPdfInternal || isGeneratingQuizResultsPdf ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    PDF 準備中…
+                  </>
+                ) : (
+                  <>
+                    <FileText className="mr-2 h-4 w-4" />
+                    下載成績單 (PDF)
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={handleRestartQuiz}
+                disabled={isSharingPdfInternal || isGeneratingQuizResultsPdf}
+                className="h-12 px-5 text-base font-extrabold border-neo rounded-full bg-peach/80 hover:bg-peach text-ink shadow-neo-sm neo-press"
+              >
+                <RotateCcw className="mr-2 h-4 w-4" />
+                重新測驗
+              </Button>
+              <Button
+                onClick={handleExitFromResults}
+                disabled={isSharingPdfInternal || isGeneratingQuizResultsPdf}
+                className="h-12 px-5 text-base font-extrabold border-neo rounded-full bg-coral hover:bg-coral text-white shadow-neo-sm neo-press"
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                {endScreen ? '完成並看總結' : '退出測驗'}
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2 justify-center sm:justify-end">
-            <Button
-              variant="outline"
-              onClick={handleShareResultsPdf}
-              disabled={isSharingPdfInternal || isGeneratingQuizResultsPdf}
-            >
-              {isSharingPdfInternal || isGeneratingQuizResultsPdf ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  結果PDF準備中...
-                </>
-              ) : (
-                <>
-                  <FileText className="mr-2 h-4 w-4" />
-                  分享結果 (PDF)
-                </>
-              )}
-            </Button>
-            <Button variant="outline" onClick={handleRestartQuiz} disabled={isSharingPdfInternal || isGeneratingQuizResultsPdf}>
-              <RotateCcw className="mr-2 h-4 w-4" />
-              重新測驗
-            </Button>
-            <Button variant="ghost" onClick={handleExitFromResults} disabled={isSharingPdfInternal || isGeneratingQuizResultsPdf}>
-              <LogOut className="mr-2 h-4 w-4" />
-              退出測驗
-            </Button>
-          </div>
-        </CardHeader>
-        {endScreen && submitStatus !== 'none' && (
-          <div className="px-6 pb-2">
-            <SubmitStatusBox status={submitStatus} onRetry={() => void sendSubmission()} />
-          </div>
-        )}
-        <CardContent className="space-y-6">
-           {studentInfo && (
-            <Card className="mb-4 bg-muted/50 dark:bg-muted/20">
-              <CardHeader>
-                <CardTitle className="text-lg">學生資訊</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm space-y-1">
-                <p><strong>班級：</strong> {studentInfo.class}</p>
-                <p><strong>座號：</strong> {studentInfo.seatNumber}</p>
-                <p><strong>姓名：</strong> {studentInfo.name}</p>
-              </CardContent>
-            </Card>
+
+          {endScreen && submitStatus !== 'none' && (
+            <div className="mt-5">
+              <SubmitStatusBox status={submitStatus} onRetry={() => void sendSubmission()} />
+            </div>
           )}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-xl">總體表現</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p>您答對了 {totalCorrect} / {totalQuestions} 題。</p>
-              <Progress value={overallScore} className="w-full h-3" />
-              <p className="text-sm text-muted-foreground text-center">{Math.round(overallScore)}%</p>
-            </CardContent>
-          </Card>
+        </NeoCard>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-xl">各PIRLS層次得分</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {Object.entries(pirlsScores).map(([level, score]) => {
-                if (score.total === 0 && !questionsOutput.questions.some(q => q.pirlsLevel === level)) return null;
-                const percentage = score.total > 0 ? (score.correct / score.total) * 100 : 0;
-                const levelInfo = pirlsLevelDetails[level as PirlsQuestion['pirlsLevel']];
-                if (!levelInfo) return null;
-                const levelBadgeVariant = levelInfo.badgeVariant;
-                return (
-                  <div key={level}>
-                    <div className="flex justify-between items-center mb-1">
-                      <Badge variant={levelBadgeVariant} className="text-xs">{score.label}</Badge>
-                      <span className="font-medium">{score.correct} / {score.total} 題</span>
-                    </div>
-                    <Progress value={percentage} className="h-2" />
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
+        {/* 雙欄詳細報告：左欄統計＋四層次，右欄逐題詳解 */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.25fr)] gap-5 xl:gap-7 items-start">
+          {/* 左欄 */}
+          <div className="space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto overscroll-contain min-w-0 pb-1">
+            {/* 三格快速計數 */}
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="rounded-[20px] border-neo bg-sage/55 p-4 shadow-neo-sm">
+                <div className="text-sm font-bold text-ink">✅ 答對</div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-ink tabular-nums mt-1">{totalCorrect}</div>
+              </div>
+              <div className="rounded-[20px] border-neo bg-peach/65 p-4 shadow-neo-sm">
+                <div className="text-sm font-bold text-ink">❌ 答錯</div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-ink tabular-nums mt-1">{totalWrong}</div>
+              </div>
+              <div className="rounded-[20px] border-neo bg-cream-deep p-4 shadow-neo-sm">
+                <div className="text-sm font-bold text-ink">⬜ 未作答</div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-ink tabular-nums mt-1">{totalUnanswered}</div>
+              </div>
+            </div>
 
-          <div>
-            <h3 className="text-lg font-semibold mb-3 mt-6">題目詳解：</h3>
-            <Accordion type="multiple" className="w-full space-y-2">
-              {quizResults.map((result, index) => (
-                <AccordionItem value={`result-${index}`} key={`result-${index}`} className={cn(
-                  "border rounded-md shadow-sm",
-                  result.isCorrect ? "border-green-300 bg-green-500/5 hover:bg-green-500/10 dark:border-green-700 dark:bg-green-900/20 dark:hover:bg-green-800/20"
-                                  : "border-destructive/30 bg-destructive/5 hover:bg-destructive/10 dark:border-destructive/50 dark:bg-destructive/20 dark:hover:bg-destructive/30"
-                )}>
-                  <AccordionTrigger className="px-4 py-3 text-left hover:no-underline group">
-                    <div className="flex items-center w-full">
-                      <span className={`mr-3 font-semibold ${result.isCorrect ? 'text-green-600 dark:text-green-400' : 'text-destructive dark:text-red-400'}`}>
-                        題目 {index + 1}: {result.isCorrect ? <CheckCircle className="inline h-5 w-5 ml-1" /> : <XCircle className="inline h-5 w-5 ml-1" />}
-                      </span>
-                      <span className="flex-1 text-sm group-hover:text-primary">{result.questionText}</span>
+            {/* 各 PIRLS 層次得分 */}
+            <NeoCard className="p-5 sm:p-6 space-y-5">
+              <h3 className="text-xl lg:text-2xl font-extrabold text-ink flex items-center gap-2">
+                <span>🎯</span> 各 PIRLS 層次得分
+              </h3>
+              <div className="space-y-4">
+                {Object.entries(pirlsScores).map(([level, score]) => {
+                  if (score.total === 0 && !questionsOutput.questions.some((q) => q.pirlsLevel === level)) return null;
+                  const percentage = score.total > 0 ? Math.round((score.correct / score.total) * 100) : 0;
+                  const levelInfo = pirlsLevelDetails[level as PirlsQuestion['pirlsLevel']];
+                  if (!levelInfo) return null;
+                  const meta = PIRLS_LEVEL_META[level as PirlsLevel];
+                  return (
+                    <div key={level} className="space-y-1.5">
+                      <div className="flex justify-between items-center gap-2">
+                        <Badge variant={levelInfo.badgeVariant} className="text-sm px-3 py-1">
+                          {meta && <span className="mr-1">{meta.emoji}</span>}
+                          {score.label}
+                        </Badge>
+                        <span className="text-base font-extrabold text-ink tabular-nums">
+                          {score.correct} / {score.total} 題（{percentage}%）
+                        </span>
+                      </div>
+                      <div className="h-3.5 rounded-full border-neo bg-cream overflow-hidden">
+                        <div
+                          className="h-full bg-sage-deep transition-[width] duration-700"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
                     </div>
-                  </AccordionTrigger>
-                  <AccordionContent className="px-4 pb-4 pt-2 space-y-3 text-sm">
-                    <p><strong>您的答案：</strong>
-                      <span className={cn(result.userAnswerIndex === null || result.isCorrect ? "text-foreground" : "text-destructive line-through dark:text-red-400")}>
-                        {result.userAnswerIndex !== null
-                          ? `${optionLabels[result.userAnswerIndex]}. ${result.options[result.userAnswerIndex]}`
-                          : <span className="text-muted-foreground italic">未作答</span>}
-                      </span>
-                    </p>
-                    {!result.isCorrect && (
-                        <p><strong>正確答案：</strong>
-                          <span className="text-green-600 dark:text-green-400 font-medium">
+                  );
+                })}
+              </div>
+            </NeoCard>
+          </div>
+
+          {/* 右欄：逐題詳解 */}
+          <NeoCard className="p-5 sm:p-7 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <div>
+                <h3 className="text-xl lg:text-2xl font-extrabold text-ink">📋 題目詳解與閱讀引導</h3>
+                <p className="text-sm sm:text-base text-muted-foreground mt-0.5">
+                  答錯的題目已經先幫你展開，可以點每一題查看引導！
+                </p>
+              </div>
+              {/* 篩選膠囊 */}
+              <div className="inline-flex bg-cream border-neo rounded-full p-1 gap-1">
+                {([
+                  { id: 'all', label: `全部 (${totalQuestions})` },
+                  { id: 'wrong', label: `需加強 (${totalWrong + totalUnanswered})` },
+                  { id: 'correct', label: `答對 (${totalCorrect})` },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setResultFilter(tab.id)}
+                    className={cn(
+                      'rounded-full px-3 py-1.5 text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap',
+                      resultFilter === tab.id ? 'bg-ink text-cream' : 'text-ink hover:bg-cream-deep'
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredResults.length === 0 ? (
+              <div className="rounded-[18px] border-neo bg-cream p-8 text-center text-base font-bold text-ink-soft">
+                這個分類裡沒有題目喔！
+              </div>
+            ) : (
+              <Accordion type="multiple" defaultValue={defaultOpenWrong} className="w-full space-y-3">
+                {filteredResults.map(({ r: result, index }) => (
+                  <AccordionItem
+                    value={`result-${index}`}
+                    key={`result-${index}`}
+                    className={cn(
+                      'rounded-[18px] border-neo overflow-hidden shadow-neo-sm',
+                      result.isCorrect ? 'bg-sage/20' : 'bg-peach/25'
+                    )}
+                  >
+                    <AccordionTrigger className="px-4 sm:px-5 py-4 text-left hover:no-underline group">
+                      <div className="flex items-start gap-3 w-full pr-2">
+                        <span
+                          className={cn(
+                            'shrink-0 inline-flex items-center gap-1 rounded-full border-neo px-2.5 py-0.5 text-sm font-extrabold mt-0.5',
+                            result.isCorrect ? 'bg-sage text-ink' : 'bg-rose text-ink'
+                          )}
+                        >
+                          {result.isCorrect ? (
+                            <CheckCircle className="h-4 w-4 text-sage-deep" />
+                          ) : (
+                            <XCircle className="h-4 w-4 text-destructive" />
+                          )}
+                          第 {index + 1} 題
+                        </span>
+                        <span className="flex-1 text-base lg:text-lg font-bold text-ink leading-snug group-hover:text-ink-soft">
+                          {result.questionText}
+                        </span>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent className="px-4 sm:px-5 pb-5 pt-1 space-y-3 text-base">
+                      <p>
+                        <strong className="text-ink">你的答案：</strong>
+                        <span
+                          className={cn(
+                            result.userAnswerIndex === null || result.isCorrect
+                              ? 'text-ink font-semibold'
+                              : 'text-destructive line-through font-semibold'
+                          )}
+                        >
+                          {result.userAnswerIndex !== null ? (
+                            `${optionLabels[result.userAnswerIndex]}. ${result.options[result.userAnswerIndex]}`
+                          ) : (
+                            <span className="text-muted-foreground italic">未作答</span>
+                          )}
+                        </span>
+                      </p>
+                      {!result.isCorrect && (
+                        <p>
+                          <strong className="text-ink">正確答案：</strong>
+                          <span className="text-sage-deep font-extrabold">
                             {optionLabels[result.correctAnswerIndex]}. {result.options[result.correctAnswerIndex]}
                           </span>
                         </p>
-                    )}
-                    {result.explanation && (
-                      <div className="mt-2">
-                        <p className="font-semibold text-sm text-muted-foreground mb-1">閱讀引導：</p>
-                        <CardDescription className="text-sm leading-relaxed whitespace-pre-wrap p-3 bg-muted/60 dark:bg-muted/30 rounded-md border border-dashed">
-                          {result.explanation}
-                        </CardDescription>
-                      </div>
-                    )}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </div>
-        </CardContent>
-      </Card>
+                      )}
+                      {result.explanation && (
+                        <div className="rounded-[14px] border border-dashed border-ink/40 bg-cream p-4">
+                          <p className="font-extrabold text-sm sm:text-base text-ink mb-1.5 flex items-center gap-1.5">
+                            <Sparkles className="h-4 w-4 text-coral" />
+                            閱讀引導
+                          </p>
+                          <p className="text-base leading-[1.8] text-ink-soft whitespace-pre-wrap">
+                            {result.explanation}
+                          </p>
+                        </div>
+                      )}
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            )}
+          </NeoCard>
+        </div>
+      </div>
     );
   }
 
   if (quizState === 'answering' && !currentQuestion) {
     return (
-      <Card className="w-full shadow-xl flex items-center justify-center p-8">
-        <CardContent>
-          <p>載入題目中...</p>
-        </CardContent>
+      <Card className="w-full border-neo shadow-neo-lg rounded-[24px] flex items-center justify-center p-10">
+        <CardContent className="text-lg font-bold">載入題目中…</CardContent>
       </Card>
     );
   }
 
-  // Main 'answering' state rendering
+  // ===== 主作答工作台（電腦左右雙欄閱讀＋作答／手機單欄順暢作答）=====
   if (quizState === 'answering' && currentQuestion) {
     const hasImages = imagePreviews.length > 0;
-    const hasText = inputText && inputText.trim().length > 0;
+    const hasText = Boolean(inputText && inputText.trim().length > 0);
+    const hasPassage = hasImages || hasText;
     const isAnswerCorrect = selectedAnswers[currentQuestionIndex] === currentQuestion.correctAnswerIndex;
+    const progressPct = questionCount > 0 ? Math.round((answeredCount / questionCount) * 100) : 0;
 
     return (
       <Dialog
         open={isQuizImageDialogOpen}
         onOpenChange={(isOpen) => {
-            if (!isOpen) {
-                setSelectedQuizImageForDialog(null);
-                setDialogQuizImageScale(1);
-                setQuizImageOffset({ x: 0, y: 0 });
-                setIsQuizImagePanning(false);
-            }
-            setIsQuizImageDialogOpen(isOpen);
+          if (!isOpen) {
+            setSelectedQuizImageForDialog(null);
+            setDialogQuizImageScale(1);
+            setQuizImageOffset({ x: 0, y: 0 });
+            setIsQuizImagePanning(false);
+          }
+          setIsQuizImageDialogOpen(isOpen);
         }}
       >
-        <Card className={cn("w-full border-neo shadow-neo-lg rounded-[24px]", "animate-in fade-in-25 zoom-in-95 duration-500")}>
-          <CardHeader className="flex flex-row justify-between items-center pb-4">
-            <div className="flex items-center">
-              <BookOpen className="h-6 w-6 mr-2 text-primary" />
-              <CardTitle>PIRLS 線上測驗</CardTitle>
-            </div>
-            <Button variant="ghost" size="sm" onClick={handleExitWhileAnswering} className="ml-auto">
-              <LogOut className="mr-2 h-4 w-4" />
-              退出測驗
-            </Button>
-          </CardHeader>
+        <div className="w-full space-y-3.5 lg:space-y-4 animate-in fade-in-25 duration-300">
+          {/* ===== 頂部進度與題號導覽列 ===== */}
+          <NeoCard shadow="md" className="px-4 sm:px-6 py-2.5 sm:py-3 bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 lg:gap-4">
+              {/* 進度標籤 */}
+              <div className="inline-flex items-center gap-2 shrink-0 order-1">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-lemon border-neo font-extrabold text-sm">
+                  <BookOpen className="h-4 w-4 text-ink" />
+                </span>
+                <span className="text-sm sm:text-base lg:text-lg font-extrabold text-ink tabular-nums whitespace-nowrap">
+                  第 {currentQuestionIndex + 1} / {questionCount} 題
+                </span>
+                <span className="hidden sm:inline-flex items-center rounded-full bg-cream border border-line px-2.5 py-0.5 text-sm font-bold text-ink-soft tabular-nums whitespace-nowrap">
+                  已完成 {answeredCount}/{questionCount}
+                </span>
+              </div>
 
-          <CardContent className="space-y-6">
-             {(hasImages || hasText) && (
-              <div className="mb-6">
-                <h3 className="text-lg font-semibold mb-2 text-muted-foreground">閱讀文本：</h3>
-                <ScrollArea className="h-[200px] sm:h-[300px] w-full rounded-md border p-4 bg-muted/30 dark:bg-muted/10">
+              {/* 退出測驗按鈕（手機與進度標籤同列；桌機靠右） */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExitWhileAnswering}
+                className="shrink-0 order-2 lg:order-3 h-9 sm:h-10 px-3.5 sm:px-4 text-sm sm:text-base font-extrabold border-neo rounded-full bg-cream hover:bg-rose/30 text-ink shadow-neo-sm neo-press"
+              >
+                <LogOut className="mr-1.5 h-4 w-4" />
+                退出測驗
+              </Button>
+
+              {/* 題號導覽圓點（手機獨佔滿寬一列不裁切；桌機排在中間） */}
+              <div
+                className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 flex items-center gap-1.5 overflow-x-auto py-0.5"
+                role="navigation"
+                aria-label="題目進度導覽"
+              >
+                {questionsOutput.questions.map((q, idx) => {
+                  const ans = selectedAnswers[idx];
+                  const isCurrent = idx === currentQuestionIndex;
+                  const isAnswered = ans !== null;
+                  const isRight = isAnswered && ans === q.correctAnswerIndex;
+                  const canJump = idx <= maxReachableIndex;
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => jumpToQuestion(idx)}
+                      disabled={!canJump}
+                      aria-label={`第 ${idx + 1} 題${isCurrent ? '（目前作答中）' : isAnswered ? (isRight ? '（已答對）' : '（已作答）') : '（尚未作答）'}`}
+                      className={cn(
+                        'shrink-0 w-8 h-8 sm:w-9 sm:h-9 rounded-full border-neo font-extrabold text-sm tabular-nums transition-all flex items-center justify-center',
+                        isCurrent && 'bg-ink text-cream scale-105 shadow-neo-sm ring-2 ring-coral ring-offset-1',
+                        !isCurrent && isAnswered && isRight && 'bg-sage text-ink hover:-translate-y-0.5',
+                        !isCurrent && isAnswered && !isRight && 'bg-rose/80 text-ink hover:-translate-y-0.5',
+                        !isCurrent && !isAnswered && canJump && 'bg-lemon text-ink hover:-translate-y-0.5',
+                        !isCurrent && !canJump && 'bg-cream text-muted-foreground opacity-55 cursor-not-allowed'
+                      )}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 進度條 */}
+            <div className="mt-2 h-2 w-full rounded-full border-neo bg-cream overflow-hidden">
+              <div
+                className="h-full bg-sage-deep transition-[width] duration-300"
+                style={{ width: `${Math.max(progressPct, Math.round(((currentQuestionIndex + 1) / questionCount) * 100 * 0.25))}%` }}
+              />
+            </div>
+          </NeoCard>
+
+          {/* ===== 主內容區：有文本時桌機左右雙欄；無文本時寬版居中 ===== */}
+          <div
+            className={cn(
+              hasPassage
+                ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] gap-4 lg:gap-5 xl:gap-7 items-start'
+                : 'max-w-4xl mx-auto'
+            )}
+          >
+            {/* ===== 左欄：閱讀文本面板（桌機 sticky 固定對照、字體可調）===== */}
+            {hasPassage && (
+              <NeoCard
+                className={cn(
+                  'min-w-0 overflow-hidden flex flex-col bg-card',
+                  'lg:sticky lg:top-3 lg:max-h-[calc(100vh-10.5rem)]'
+                )}
+              >
+                {/* 閱讀區頂欄 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3.5 bg-cream-deep/85 border-b-[1.5px] border-ink shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-sky border-neo text-base shrink-0">
+                      📖
+                    </span>
+                    <h2 className="text-base sm:text-lg lg:text-xl font-extrabold text-ink truncate">
+                      閱讀文本
+                    </h2>
+                    {hasImages && (
+                      <span className="inline-flex items-center rounded-full bg-card border-neo px-2.5 py-0.5 text-xs sm:text-sm font-bold text-ink-soft">
+                        共 {imagePreviews.length} 張 · 點圖放大
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {/* 文字大小調整鈕 */}
+                    {hasText && !hasImages && (
+                      <div
+                        className="inline-flex items-center bg-card border-neo rounded-full p-0.5 shadow-neo-sm"
+                        role="group"
+                        aria-label="調整文章字體大小"
+                      >
+                        {([
+                          { id: 'sm', label: 'A-' },
+                          { id: 'md', label: '標準' },
+                          { id: 'lg', label: 'A+' },
+                        ] as const).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setReadingFontSize(opt.id)}
+                            className={cn(
+                              'px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold transition-colors',
+                              readingFontSize === opt.id
+                                ? 'bg-ink text-cream'
+                                : 'text-ink hover:bg-cream'
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* 手機版收合／展開閱讀區按鈕 */}
+                    <button
+                      type="button"
+                      onClick={() => setIsMobilePassageOpen((v) => !v)}
+                      className="lg:hidden inline-flex items-center gap-1 rounded-full bg-card border-neo px-3 py-1 text-xs sm:text-sm font-extrabold text-ink shadow-neo-sm"
+                    >
+                      {isMobilePassageOpen ? (
+                        <>
+                          收合 <ChevronUp className="h-4 w-4" />
+                        </>
+                      ) : (
+                        <>
+                          展開文章 <ChevronDown className="h-4 w-4" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 閱讀區正文（桌機獨立捲動；手機可收合） */}
+                <div
+                  className={cn(
+                    'overflow-y-auto overscroll-contain p-4 sm:p-6 lg:p-7 flex-1',
+                    isMobilePassageOpen ? 'max-h-[42vh] lg:max-h-none' : 'hidden lg:block'
+                  )}
+                >
                   {hasImages ? (
-                    <div className="space-y-4">
+                    <div className="space-y-5">
                       {imagePreviews.map((src, index) => (
                         <DialogTrigger asChild key={index}>
                           <div
-                              className="relative aspect-auto cursor-pointer mb-4"
-                              onClick={() => handleQuizImageClick(src)}
-                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { handleQuizImageClick(src); } }}
-                              tabIndex={0}
-                              role="button"
-                              aria-label={`放大檢視閱讀圖片 ${index + 1}`}
-                            >
+                            className="group relative cursor-pointer rounded-[18px] border-neo bg-cream/60 p-2 shadow-neo-sm hover:shadow-neo transition-all overflow-hidden"
+                            onClick={() => handleQuizImageClick(src)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleQuizImageClick(src);
+                              }
+                            }}
+                            tabIndex={0}
+                            role="button"
+                            aria-label={`放大檢視閱讀圖片 ${index + 1}`}
+                          >
+                            <div className="flex items-center justify-between mb-2 px-1">
+                              <span className="inline-flex items-center rounded-full bg-lemon border-neo px-2.5 py-0.5 text-xs font-extrabold text-ink">
+                                第 {index + 1} / {imagePreviews.length} 張
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-card border-neo px-2.5 py-0.5 text-xs font-bold text-ink group-hover:bg-sky/50 transition-colors">
+                                <Search className="h-3.5 w-3.5" />
+                                點擊放大檢視
+                              </span>
+                            </div>
                             <Image
                               src={src}
                               alt={`閱讀圖片 ${index + 1}`}
-                              width={800}
-                              height={600}
-                              className="w-full h-auto rounded-md object-contain"
+                              width={1200}
+                              height={900}
+                              className="w-full h-auto rounded-xl object-contain"
                               data-ai-hint="document scan"
                             />
                           </div>
@@ -741,197 +1106,273 @@ export function QuizView({
                       ))}
                     </div>
                   ) : hasText ? (
-                    <p className="text-base whitespace-pre-wrap">{inputText}</p>
+                    <article className={cn('whitespace-pre-wrap text-ink font-medium', READING_FONT_CLASS[readingFontSize])}>
+                      {inputText}
+                    </article>
                   ) : null}
-                  <ScrollBar orientation="vertical" />
-                  <ScrollBar orientation="horizontal" />
-                </ScrollArea>
-              </div>
+                </div>
+              </NeoCard>
             )}
-            <Separator />
 
-            <div
-              key={currentQuestionIndex}
-              className={cn("mt-6", getAnimationClass())}
-            >
-              <div className="flex justify-between items-center mb-2">
-                <h4 className="text-lg font-semibold">
-                  題目 {currentQuestionIndex + 1} / {questionsOutput.questions.length}
-                </h4>
-                {levelDetail && (
-                  <Badge variant={levelDetail.badgeVariant} className={cn("text-xs", levelDetail.borderColorClass)}>
-                    {levelDetail.icon && <levelDetail.icon className="h-3 w-3 mr-1.5" />}
-                    {levelDetail.label}
-                  </Badge>
+            {/* ===== 右欄：作答互動區 ===== */}
+            <NeoCard className="p-4 sm:p-6 lg:p-6 xl:p-7 bg-card min-w-0">
+              <div key={currentQuestionIndex} className={cn(getAnimationClass())}>
+                {/* 題號＋PIRLS 層次膠囊 */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3.5 lg:mb-4">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={cn(
+                        'w-11 h-11 rounded-2xl border-neo flex items-center justify-center font-mono font-extrabold text-base sm:text-lg shadow-neo-sm shrink-0 tabular-nums',
+                        currentLevelMeta?.bg ?? 'bg-lemon'
+                      )}
+                    >
+                      Q{currentQuestionIndex + 1}
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-muted-foreground leading-tight">目前題目</p>
+                      <h3 className="text-lg sm:text-xl font-extrabold text-ink leading-tight tabular-nums">
+                        第 {currentQuestionIndex + 1} 題 <span className="text-muted-foreground font-bold">/ 共 {questionCount} 題</span>
+                      </h3>
+                    </div>
+                  </div>
+
+                  {currentLevelMeta && (
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1.5 rounded-full border-neo px-3.5 py-1 text-sm sm:text-base font-extrabold text-ink shadow-neo-sm',
+                        currentLevelMeta.bg
+                      )}
+                    >
+                      <span aria-hidden>{currentLevelMeta.emoji}</span>
+                      <span>{pirlsLevelDetails[currentQuestion.pirlsLevel]?.label ?? currentLevelMeta.label}</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* 題幹大卡片 */}
+                <div className="rounded-[18px] border-neo bg-cream p-4 sm:p-5 lg:p-5 shadow-neo-sm mb-4">
+                  <p className="text-lg sm:text-xl lg:text-[1.35rem] xl:text-[1.45rem] font-extrabold leading-[1.5] text-ink">
+                    {currentQuestion.question}
+                  </p>
+                </div>
+
+                {/* A / B / C / D 大選項卡片 */}
+                <RadioGroup
+                  value={currentSelectedValue}
+                  onValueChange={handleOptionChange}
+                  className="gap-2.5 lg:gap-3"
+                  disabled={isCurrentQuestionAnswered}
+                >
+                  {currentQuestion.options.map((option, index) => {
+                    const isSelected = selectedAnswers[currentQuestionIndex] === index;
+                    const isCorrect = index === currentQuestion.correctAnswerIndex;
+                    const isWrongSelected = isCurrentQuestionAnswered && isSelected && !isCorrect;
+                    const isRightRevealed = isCurrentQuestionAnswered && isCorrect;
+                    const isDimmed = isCurrentQuestionAnswered && !isSelected && !isCorrect;
+
+                    return (
+                      <div
+                        key={index}
+                        onClick={() => handleOptionChange(index.toString())}
+                        className={cn(
+                          'group flex items-center gap-3.5 p-3.5 sm:p-4 rounded-[16px] border-neo transition-all duration-150',
+                          !isCurrentQuestionAnswered &&
+                            'bg-card shadow-neo-sm cursor-pointer hover:bg-cream hover:-translate-y-0.5 hover:shadow-neo active:translate-y-0.5 active:shadow-none',
+                          isCurrentQuestionAnswered && 'cursor-default',
+                          isRightRevealed && 'bg-sage/35 border-[2px] border-sage-deep shadow-neo-sm',
+                          isWrongSelected && 'bg-rose/35 border-[2px] border-destructive shadow-neo-sm',
+                          isDimmed && 'bg-cream/40 opacity-65'
+                        )}
+                      >
+                        <RadioGroupItem
+                          value={index.toString()}
+                          id={`q${currentQuestionIndex}-opt${index}`}
+                          disabled={isCurrentQuestionAnswered}
+                          className="sr-only"
+                        />
+                        {/* 大字母徽章 */}
+                        <div
+                          className={cn(
+                            'shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-xl border-neo flex items-center justify-center font-extrabold text-base sm:text-lg transition-colors',
+                            !isCurrentQuestionAnswered && 'bg-cream text-ink group-hover:bg-lemon',
+                            isRightRevealed && 'bg-sage-deep text-white',
+                            isWrongSelected && 'bg-destructive text-white',
+                            isDimmed && 'bg-card text-muted-foreground'
+                          )}
+                        >
+                          {isRightRevealed ? '✓' : isWrongSelected ? '✗' : optionLabels[index]}
+                        </div>
+
+                        <Label
+                          htmlFor={`q${currentQuestionIndex}-opt${index}`}
+                          className={cn(
+                            'flex-1 text-base sm:text-lg lg:text-[1.125rem] leading-[1.5] font-semibold text-ink',
+                            isCurrentQuestionAnswered ? 'cursor-default' : 'cursor-pointer'
+                          )}
+                        >
+                          {option}
+                        </Label>
+
+                        {isRightRevealed && <CheckCircle className="h-6 w-6 text-sage-deep shrink-0" />}
+                        {isWrongSelected && <XCircle className="h-6 w-6 text-destructive shrink-0" />}
+                      </div>
+                    );
+                  })}
+                </RadioGroup>
+
+                {/* 答完立即顯示：回饋＋閱讀引導 */}
+                {isCurrentQuestionAnswered && (
+                  <div
+                    className={cn(
+                      'mt-4 rounded-[18px] border-neo p-4 sm:p-5 shadow-neo-sm animate-in fade-in slide-in-from-bottom-2 duration-300 space-y-2.5',
+                      isAnswerCorrect ? 'bg-sage/30' : 'bg-peach/35'
+                    )}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <p
+                      className={cn(
+                        'font-extrabold text-lg sm:text-xl flex items-center gap-2',
+                        isAnswerCorrect ? 'text-sage-deep' : 'text-destructive'
+                      )}
+                    >
+                      <span>{isAnswerCorrect ? '🎉' : '💡'}</span>
+                      <span>
+                        {isAnswerCorrect
+                          ? '太棒了，答對囉！'
+                          : `再試著回文章看看！正確答案是 ${optionLabels[currentQuestion.correctAnswerIndex]}`}
+                      </span>
+                    </p>
+                    {currentQuestion.explanation && (
+                      <div className="rounded-[14px] bg-cream/95 border border-dashed border-ink/40 p-3.5 space-y-1">
+                        <p className="font-extrabold text-sm sm:text-base text-ink flex items-center gap-1.5">
+                          <Sparkles className="h-4 w-4 text-coral" />
+                          閱讀引導
+                        </p>
+                        <p className="text-base leading-[1.75] text-ink-soft whitespace-pre-wrap">
+                          {currentQuestion.explanation}
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 
-              <div className="p-4 border rounded-lg bg-muted dark:bg-secondary shadow-md mb-6">
-                 <p className="text-lg sm:text-xl font-semibold text-foreground">{currentQuestion.question}</p>
+              {/* 底部切換按鈕列 */}
+              <div className="mt-5 pt-4 border-t-[1.5px] border-line flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <Button
+                  variant="outline"
+                  onClick={goToPreviousQuestion}
+                  disabled={currentQuestionIndex === 0}
+                  className="h-12 sm:h-14 px-6 text-base sm:text-lg font-extrabold border-neo rounded-full bg-cream hover:bg-cream-deep shadow-neo-sm neo-press"
+                >
+                  <ArrowLeft className="mr-2 h-5 w-5" />
+                  上一題
+                </Button>
+
+                {!isCurrentQuestionAnswered ? (
+                  <p className="text-center text-sm sm:text-base font-bold text-muted-foreground py-1">
+                    👆 請點選上方一個選項作答
+                  </p>
+                ) : currentQuestionIndex === questionsOutput.questions.length - 1 ? (
+                  <Button
+                    onClick={handleFinishQuiz}
+                    className="h-12 sm:h-14 px-8 text-lg sm:text-xl font-extrabold border-neo rounded-full bg-sage-deep hover:bg-sage-deep/90 text-white shadow-neo neo-press hover:-translate-y-0.5 hover:shadow-neo-lg transition-all"
+                  >
+                    <CheckSquare className="mr-2 h-5 w-5" />
+                    查看測驗結果
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={goToNextQuestion}
+                    className="h-12 sm:h-14 px-8 text-lg sm:text-xl font-extrabold border-neo rounded-full bg-coral hover:bg-coral text-white shadow-neo neo-press hover:-translate-y-0.5 hover:shadow-neo-lg transition-all"
+                  >
+                    下一題
+                    <ArrowRight className="ml-2 h-5 w-5" />
+                  </Button>
+                )}
               </div>
+            </NeoCard>
+          </div>
+        </div>
 
-              <RadioGroup
-                value={currentSelectedValue}
-                onValueChange={handleOptionChange}
-                className="space-y-2"
-                disabled={isCurrentQuestionAnswered}
-              >
-                {currentQuestion.options.map((option, index) => {
-                  const isSelected = selectedAnswers[currentQuestionIndex] === index;
-                  const isCorrect = index === currentQuestion.correctAnswerIndex;
-                  return (
-                    <div
-                      key={index}
-                      onClick={() => handleOptionChange(index.toString())}
-                      className={cn(
-                        "flex items-center space-x-3 p-3 border rounded-md transition-all duration-200",
-                        isCurrentQuestionAnswered ? "cursor-default" : "cursor-pointer hover:bg-accent/20 dark:hover:bg-accent/30",
-                        isSelected && !isCorrect && isCurrentQuestionAnswered && "bg-destructive/20 border-destructive ring-1 ring-destructive",
-                        isCorrect && isCurrentQuestionAnswered && "bg-green-500/20 border-green-600 ring-1 ring-green-600",
-                        isSelected && !isCurrentQuestionAnswered && "bg-primary/10 border-primary ring-1 ring-primary dark:bg-primary/20"
-                      )}
-                    >
-                      <RadioGroupItem
-                        value={index.toString()}
-                        id={`q${currentQuestionIndex}-opt${index}`}
-                        disabled={isCurrentQuestionAnswered}
-                      />
-                      <Label
-                        htmlFor={`q${currentQuestionIndex}-opt${index}`}
-                        className={cn("flex-1 text-sm", isCurrentQuestionAnswered ? "cursor-default" : "cursor-pointer")}
-                      >
-                        <span className="font-semibold mr-1.5">{optionLabels[index]}.</span> {option}
-                      </Label>
-                      {isCurrentQuestionAnswered && isCorrect && <CheckCircle className="h-5 w-5 text-green-600" />}
-                      {isCurrentQuestionAnswered && isSelected && !isCorrect && <XCircle className="h-5 w-5 text-destructive" />}
-                    </div>
-                  );
-                })}
-              </RadioGroup>
-
-              {isCurrentQuestionAnswered && (
-                <Card className={cn(
-                    "mt-4 animate-in fade-in duration-500",
-                    isAnswerCorrect ? "bg-green-500/10 border-green-500/50" : "bg-destructive/10 border-destructive/50"
-                )}>
-                  <CardContent className="p-4 space-y-2">
-                    <p className={cn("font-bold text-sm", isAnswerCorrect ? "text-green-700 dark:text-green-300" : "text-destructive dark:text-red-300")}>
-                        {isAnswerCorrect ? '恭喜答對！' : `答錯了！正確答案是 ${optionLabels[currentQuestion.correctAnswerIndex]}`}
-                    </p>
-                    <div className="text-sm leading-relaxed text-muted-foreground whitespace-pre-wrap pt-2 border-t border-dashed">
-                        <p className="font-semibold flex items-center gap-1"><Sparkles className="h-3 w-3" />閱讀引導：</p>
-                        {currentQuestion.explanation}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-          </CardContent>
-
-          <CardFooter className="flex flex-col-reverse sm:flex-row justify-between items-center pt-6 space-y-2 sm:space-y-0">
-            <Button
-              variant="outline"
-              onClick={goToPreviousQuestion}
-              disabled={currentQuestionIndex === 0}
-            >
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              上一題
-            </Button>
-            {isCurrentQuestionAnswered && (
-              currentQuestionIndex === questionsOutput.questions.length - 1 ? (
-                <Button
-                  onClick={handleFinishQuiz}
-                  className="bg-green-600 hover:bg-green-700 text-white dark:bg-green-700 dark:hover:bg-green-800 animate-bounce-subtle"
-                >
-                  <CheckSquare className="mr-2 h-4 w-4" />
-                  查看結果
-                </Button>
-              ) : (
-                <Button
-                  variant="default"
-                  onClick={goToNextQuestion}
-                  className="animate-bounce-subtle"
-                >
-                  下一題
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              )
-            )}
-          </CardFooter>
-        </Card>
-
-        <DialogContent
-            className="w-[calc(100vw-2rem)] max-w-none sm:w-auto sm:max-w-2xl md:max-w-3xl lg:max-w-5xl xl:max-w-6xl p-2 bg-background/95 backdrop-blur-sm rounded-lg"
-        >
-            <DialogHeader className="sr-only">
-                <DialogTitle>放大的閱讀圖片</DialogTitle>
-                <DialogDescription>詳細檢視閱讀文本圖片內容，可使用按鈕或滑鼠滾輪進行縮放，以及拖曳平移圖片。</DialogDescription>
-            </DialogHeader>
-            {selectedQuizImageForDialog && (
+        {/* 圖片放大檢視彈窗 */}
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:w-auto sm:max-w-3xl md:max-w-4xl lg:max-w-6xl p-3 bg-background/95 backdrop-blur-sm rounded-2xl border-neo shadow-neo-xl">
+          <DialogHeader className="sr-only">
+            <DialogTitle>放大的閱讀圖片</DialogTitle>
+            <DialogDescription>詳細檢視閱讀文本圖片內容，可使用按鈕或滑鼠滾輪進行縮放，以及拖曳平移圖片。</DialogDescription>
+          </DialogHeader>
+          {selectedQuizImageForDialog && (
             <div
-                ref={quizImageDisplayAreaRef}
-                className="relative w-full h-full flex justify-center items-center overflow-hidden"
-                onWheel={handleDialogQuizImageWheel}
+              ref={quizImageDisplayAreaRef}
+              className="relative w-full h-full flex justify-center items-center overflow-hidden"
+              onWheel={handleDialogQuizImageWheel}
             >
-                <Image
+              <Image
                 src={selectedQuizImageForDialog}
                 alt="放大的閱讀圖片"
-                width={1200}
-                height={800}
+                width={1400}
+                height={1000}
                 style={{
-                    width: 'auto',
-                    height: 'auto',
-                    maxWidth: '100%',
-                    maxHeight: 'calc(85vh - 2rem - 40px)',
-                    objectFit: 'contain',
-                    transform: `scale(${dialogQuizImageScale}) translate(${quizImageOffset.x}px, ${quizImageOffset.y}px)`,
-                    cursor: isQuizImagePanning ? 'grabbing' : (dialogQuizImageScale > 1 ? 'grab' : 'default'),
-                    transition: isQuizImagePanning ? 'none' : 'transform 0.1s ease-out',
-                    userSelect: 'none',
-                    touchAction: dialogQuizImageScale > 1 ? 'none' : 'auto',
+                  width: 'auto',
+                  height: 'auto',
+                  maxWidth: '100%',
+                  maxHeight: 'calc(85vh - 2rem - 48px)',
+                  objectFit: 'contain',
+                  transform: `scale(${dialogQuizImageScale}) translate(${quizImageOffset.x}px, ${quizImageOffset.y}px)`,
+                  cursor: isQuizImagePanning ? 'grabbing' : dialogQuizImageScale > 1 ? 'grab' : 'default',
+                  transition: isQuizImagePanning ? 'none' : 'transform 0.1s ease-out',
+                  userSelect: 'none',
+                  touchAction: dialogQuizImageScale > 1 ? 'none' : 'auto',
                 }}
-                className="rounded-md shadow-xl"
+                className="rounded-xl shadow-xl"
                 data-ai-hint="document scan enlarged"
                 onMouseDown={handleQuizPanStart}
                 onTouchStart={handleQuizPanStart}
                 draggable="false"
-                />
+              />
             </div>
-            )}
-            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1 p-1 sm:bottom-4 sm:gap-2 sm:p-2 bg-background/80 rounded-lg shadow-md">
-                <Button variant="outline" size="icon" onClick={zoomOutQuizDialog} aria-label="縮小">
-                    <ZoomOut className="h-4 w-4 sm:h-5 sm:w-5" />
-                </Button>
-                <Button variant="outline" size="icon" onClick={resetQuizZoomDialog} aria-label="重設縮放">
-                    <RotateCcw className="h-4 w-4 sm:h-5 sm:w-5" />
-                </Button>
-                <Button variant="outline" size="icon" onClick={zoomInQuizDialog} aria-label="放大">
-                    <ZoomIn className="h-4 w-4 sm:h-5 sm:w-5" />
-                </Button>
-            </div>
+          )}
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 p-2 bg-card/95 border-neo rounded-full shadow-neo">
+            <Button variant="outline" size="icon" onClick={zoomOutQuizDialog} aria-label="縮小" className="rounded-full border-neo">
+              <ZoomOut className="h-5 w-5" />
+            </Button>
+            <Button variant="outline" size="icon" onClick={resetQuizZoomDialog} aria-label="重設縮放" className="rounded-full border-neo">
+              <RotateCcw className="h-5 w-5" />
+            </Button>
+            <Button variant="outline" size="icon" onClick={zoomInQuizDialog} aria-label="放大" className="rounded-full border-neo">
+              <ZoomIn className="h-5 w-5" />
+            </Button>
+          </div>
         </DialogContent>
 
+        {/* 提早退出確認彈窗 */}
         <AlertDialog open={isExitConfirmOpen} onOpenChange={setIsExitConfirmOpen}>
-          <AlertDialogContent className="border-neo rounded-[20px] shadow-neo-lg">
+          <AlertDialogContent className="border-neo rounded-[24px] shadow-neo-lg max-w-lg p-6 sm:p-7">
             <AlertDialogHeader>
-              <AlertDialogTitle className="text-xl font-extrabold">🏁 確定要結束測驗嗎？</AlertDialogTitle>
+              <AlertDialogTitle className="text-2xl font-extrabold">🏁 確定要結束測驗嗎？</AlertDialogTitle>
               <AlertDialogDescription asChild>
-                <div className="space-y-2 text-base text-ink">
+                <div className="space-y-2.5 text-base sm:text-lg text-ink pt-2">
                   <p>
-                    你已經作答 <b>{selectedAnswers.filter(a => a !== null).length}</b> / {questionsOutput.questions.length} 題。
+                    你已經作答 <b className="tabular-nums">{answeredCount}</b> / {questionCount} 題。
                   </p>
-                  {selectedAnswers.filter(a => a !== null).length < questionsOutput.questions.length && (
+                  {answeredCount < questionCount && (
                     <p>
-                      還有 <b>{questionsOutput.questions.length - selectedAnswers.filter(a => a !== null).length}</b> 題沒作答，結束後就不能再回來作答，沒作答的題目會算答錯。
+                      還有 <b className="tabular-nums">{questionCount - answeredCount}</b> 題沒作答，結束後就不能再回來作答，沒作答的題目會算答錯。
                     </p>
                   )}
-                  <p className="text-muted-foreground text-sm">結束後會看到你的成績和每一題的回饋。</p>
+                  <p className="text-muted-foreground text-sm sm:text-base">結束後會看到你的成績和每一題的回饋。</p>
                 </div>
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter className="gap-2">
-              <AlertDialogCancel className="border-neo rounded-full">繼續作答</AlertDialogCancel>
-              <AlertDialogAction onClick={confirmEarlyExit} className="border-neo rounded-full bg-coral hover:bg-coral text-white">
+            <AlertDialogFooter className="gap-2.5 mt-2">
+              <AlertDialogCancel className="h-12 px-6 text-base font-bold border-neo rounded-full">
+                繼續作答
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={confirmEarlyExit}
+                className="h-12 px-6 text-base font-extrabold border-neo rounded-full bg-coral hover:bg-coral text-white shadow-neo-sm"
+              >
                 結束測驗，看回饋
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -941,10 +1382,9 @@ export function QuizView({
     );
   }
 
-  // Fallback or initial loading state if none of the above conditions are met
   return (
-    <Card className="w-full shadow-xl flex items-center justify-center p-8">
-      <CardContent><p>載入中或狀態錯誤...</p></CardContent>
+    <Card className="w-full border-neo shadow-neo-lg rounded-[24px] flex items-center justify-center p-10">
+      <CardContent className="text-lg font-bold">載入中或狀態錯誤…</CardContent>
     </Card>
   );
 }
