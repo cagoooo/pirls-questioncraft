@@ -12,6 +12,7 @@ import { QuizView } from '@/components/QuizView';
 import { TurnstileGate } from '@/components/TurnstileGate';
 import { ShareDialog } from '@/components/ShareDialog';
 import { HelpDialog } from '@/components/HelpDialog';
+import { SpotlightTour, type TourStep } from '@/components/SpotlightTour';
 import { BobaCupIcon, BobaFloatingButton, BobaSupportDialog, type BobaSource } from '@/components/BobaSupport';
 import { ExtensionGuideCard, ExtensionBanner, LastOneHint, localGuideMessage, quotaGuideKind, type QuotaGuide } from '@/components/ExtensionGuideCard';
 import { NeoCard, PillBtn, Star, Squiggle, Spark, PIRLS_LEVEL_META, type PirlsLevel } from '@/components/Neo';
@@ -168,6 +169,50 @@ const SAMPLE_READING_PASSAGE = `山丘上的小小圖書角
 
 後來一場大雨淋濕了木箱的角落，大家擔心書會受潮。小安和幾位同學週末相約，用家裡多出來的透明瓦楞板替木箱加裝了一頂小小的斜屋頂。小安看著重新變得乾爽的圖書角，心裡想著：原來分享一本書，不只趕走了無聊，還讓整個山丘變得更溫暖了。`;
 
+/** 2026-12-26：網站端聚光燈跟隨式互動導覽步驟 */
+const HOME_TOUR_STEPS: TourStep[] = [
+  {
+    selector: '[data-tour="step1-upload"]',
+    badge: 'STEP 01 · 素材',
+    title: '先提供課文照片或文章',
+    desc: '可上傳 1～4 張照片、用電腦 Chrome 直接擷取網頁畫面、貼上文章，或按「📖 試試範例短文」一鍵體驗！',
+    color: 'bg-peach',
+    block: 'center',
+  },
+  {
+    selector: '[data-tour="step2-settings"]',
+    badge: 'STEP 02 · 規格',
+    title: '挑選題數、語言與適讀年級',
+    desc: '支援快速 5 題、標準 8 題與延伸 10 題；選一～九年級還能先幫你把艱深文章改寫成該年級看得懂的版本！',
+    color: 'bg-sage',
+    block: 'center',
+  },
+  {
+    selector: '[data-tour="step3-login"]',
+    badge: 'STEP 03 · 登入',
+    title: '登入 Google 帳號（每天免費 3 次）',
+    desc: '免申請金鑰，任意 Google 帳號登入即可使用共用額度出題；派給學生作答時，學生完全不需要登入！',
+    color: 'bg-lemon',
+    block: 'center',
+  },
+  {
+    selector: '[data-tour="step4-generate"]',
+    badge: 'STEP 04 · 出題',
+    title: '一鍵生成 PIRLS 四層次題組',
+    desc: '按下大按鈕約 20 秒就能產出題目、閱讀引導與老師專屬「答案依據」，還能全螢幕投影教室 QR 或一鍵匯出 PaGamO！',
+    color: 'bg-coral',
+    block: 'center',
+  },
+  {
+    selector: '[data-tour="step5-nav"]',
+    badge: 'STEP 05 · 工具列',
+    title: '隨時回看教學或裝擴充套件',
+    desc: '想無限次數出題可免費安裝「Chrome 擴充套件」；隨時點「📖 使用說明」就能重新打開指南或聚光燈導覽！',
+    color: 'bg-sky',
+    block: 'start',
+  },
+];
+
 export default function PIRLSQuestionCraftPage() {
   const [inputMode, setInputMode] = useState<InputMode>('image');
   const [imageFiles, setImageFiles] = useState<File[]>([]);
@@ -197,6 +242,7 @@ export default function PIRLSQuestionCraftPage() {
 
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   const [isBobaDialogOpen, setIsBobaDialogOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(false);
   const [bobaSource, setBobaSource] = useState<BobaSource>('boba-nav');
   const openBobaDialog = useCallback((source: BobaSource) => {
     setBobaSource(source);
@@ -668,7 +714,7 @@ export default function PIRLSQuestionCraftPage() {
       <div className="max-w-[min(1560px,94vw)] mx-auto">
 
         {/* ===== Top Nav ===== */}
-        <nav className="flex justify-between items-center gap-3 px-5 sm:px-[22px] py-3.5 bg-card border-neo rounded-[28px] md:rounded-full shadow-neo flex-wrap">
+        <nav data-tour="step5-nav" className="flex justify-between items-center gap-3 px-5 sm:px-[22px] py-3.5 bg-card border-neo rounded-[28px] md:rounded-full shadow-neo flex-wrap">
           <div className="flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-xl bg-cream border-neo flex items-center justify-center p-1 overflow-hidden shrink-0">
               <PirlsLogo className="w-full h-full" />
@@ -682,7 +728,7 @@ export default function PIRLSQuestionCraftPage() {
             </div>
           </div>
           <div className="flex gap-2 flex-wrap max-w-full">
-            <HelpDialog />
+            <HelpDialog onStartTour={() => setIsTourOpen(true)} onTrySample={handleUseSamplePassage} />
             <Link href="/extension/" title="Chrome 擴充套件（已上架 Chrome 商店）：截圖、讀全文出題，一鍵送到 PaGamO">
               <PillBtn color="bg-sky" sm className="!px-3.5">
                 <span aria-hidden>🧩</span>
@@ -769,6 +815,15 @@ export default function PIRLSQuestionCraftPage() {
                     {s.t}
                   </div>
                 ))}
+                {!generatedQuestionsOutput && !isLoading && (
+                  <button
+                    type="button"
+                    onClick={() => setIsTourOpen(true)}
+                    className="inline-flex items-center gap-1.5 bg-lemon hover:bg-lemon/85 border-neo rounded-full px-4 py-2 text-sm font-extrabold text-ink shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all"
+                  >
+                    <span aria-hidden>🔦</span> 互動聚光燈導覽
+                  </button>
+                )}
               </div>
             </div>
 
@@ -801,7 +856,7 @@ export default function PIRLSQuestionCraftPage() {
         {!isQuizActive && !generatedQuestionsOutput && !isLoading && (
           <div className="mt-6 grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-5 xl:gap-7">
             {/* Upload card */}
-            <NeoCard className="p-6 flex flex-col">
+            <NeoCard data-tour="step1-upload" className="p-6 flex flex-col">
               <div className="flex justify-between items-center flex-wrap gap-3 mb-5">
                 <div>
                   <div className="text-[0.8125rem] font-extrabold tracking-[0.15em] text-muted-foreground mb-1">STEP 01</div>
@@ -876,7 +931,7 @@ export default function PIRLSQuestionCraftPage() {
             </NeoCard>
 
             {/* Settings */}
-            <div className="flex flex-col gap-4">
+            <div data-tour="step2-settings" className="flex flex-col gap-4">
               <SettingCard
                 step="02"
                 title="題組數量"
@@ -916,6 +971,7 @@ export default function PIRLSQuestionCraftPage() {
         {/* ===== Google 登入 ===== */}
         {!isQuizActive && !generatedQuestionsOutput && !isLoading && (
           <div
+            data-tour="step3-login"
             className={cn(
               'mt-5 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between',
               'px-4 py-4 sm:px-5 rounded-[18px] border-[1.5px] border-ink shadow-neo-sm',
@@ -1032,6 +1088,7 @@ export default function PIRLSQuestionCraftPage() {
         {/* ===== CTA：大型珊瑚紅生成按鈕 ===== */}
         {!isQuizActive && !generatedQuestionsOutput && !isLoading && (
           <button
+            data-tour="step4-generate"
             ref={generateButtonRef}
             onClick={handleGenerateQuestions}
             disabled={!ready || isLoading || isAnyDownloading}
@@ -1313,6 +1370,7 @@ export default function PIRLSQuestionCraftPage() {
       {/* 教師端專屬：可愛浮動珍奶贊助鈕與說明彈窗（預覽測驗時自動隱藏） */}
       {!isQuizActive && <BobaFloatingButton onClick={() => openBobaDialog('boba-float')} />}
       <BobaSupportDialog open={isBobaDialogOpen} onOpenChange={setIsBobaDialogOpen} source={bobaSource} />
+      <SpotlightTour open={isTourOpen} onClose={() => setIsTourOpen(false)} steps={HOME_TOUR_STEPS} />
     </div>
   );
 }
