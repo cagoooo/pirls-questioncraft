@@ -35,12 +35,89 @@ const productionDomain =
   process.env.NEXT_PUBLIC_SITE_URL ??
   (basePath ? `https://cagoooo.github.io${basePath}` : 'https://pirlss.smes.tyc.edu.tw');
 
+const canonicalUrl = `${productionDomain.replace(/\/+$/, '')}/`;
+
+const PIRLS_FAQS = [
+  {
+    q: 'PIRLS 閱讀理解生成站 PRO 可以產生哪些層次的閱讀題目？',
+    a: '對應國際閱讀素養研究 PIRLS 四大理解層次（提取訊息、推論訊息、詮釋整合、比較評估），協助老師把課文、文章或照片快速轉成結構化閱讀測驗題組。',
+  },
+  {
+    q: '一定要手打整篇課文嗎？可以直接貼課本照片或截圖嗎？',
+    a: '支援直接貼文字、上傳圖片或貼上截圖，AI 會自動讀取文本並產出題目、選項與答後詳解；也可搭配同系列「PIRLS 閱讀題組小幫手」Chrome 擴充套件直接抓網頁或 YouTube 影片出題。',
+  },
+  {
+    q: '出好的題目可以匯出 PDF、Excel 或傳到 PaGamO 嗎？',
+    a: '可以，支援一鍵匯出紙本測驗 PDF 與 Excel 題庫檔，方便老師列印評量或匯入 PaGamO 教師後台派發給全班練習。',
+  },
+  {
+    q: '使用 AI 產生閱讀理解題組時要注意什麼？',
+    a: '請將 AI 產出的題目與解析視為初稿，派給學生前務必檢查題幹語意、唯一正確答案與適讀年級難度。',
+  },
+];
+
+const pirlsJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebApplication',
+      '@id': `${canonicalUrl}#app`,
+      name: siteTitle,
+      description: siteDescription,
+      url: canonicalUrl,
+      image: `${productionDomain.replace(/\/+$/, '')}/images/social-preview.png`,
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Web',
+      inLanguage: 'zh-Hant-TW',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'TWD' },
+      author: {
+        '@type': 'Person',
+        name: '阿凱老師',
+        url: 'https://cagoooo.github.io/Akai/',
+        affiliation: {
+          '@type': 'EducationalOrganization',
+          name: '桃園市龍潭區石門國民小學',
+          alternateName: 'Shih Men Elementary School',
+          url: 'https://www.smes.tyc.edu.tw/',
+        },
+      },
+      audience: { '@type': 'EducationalAudience', educationalRole: 'teacher' },
+      codeRepository: 'https://github.com/cagoooo/pirls-questioncraft',
+      subjectOf: [
+        { '@type': 'Article', url: 'https://cagoooo.github.io/Akai/blog/pirls-87-questioncraft-rewrite/' },
+        { '@type': 'WebPage', url: 'https://cagoooo.github.io/Akai/tool/87/' },
+      ],
+    },
+    {
+      '@type': 'FAQPage',
+      '@id': `${canonicalUrl}#faq`,
+      mainEntity: PIRLS_FAQS.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: { '@type': 'Answer', text: item.a },
+      })),
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: '阿凱老師教育科技創新專區', item: 'https://cagoooo.github.io/Akai/' },
+        { '@type': 'ListItem', position: 2, name: siteTitle, item: canonicalUrl },
+      ],
+    },
+  ],
+};
+
 export const metadata: Metadata = {
   // metadataBase 會為所有相對路徑 (如 socialPreviewImageUrl 和 icons.icon) 提供基礎 URL
   // 這對於社群媒體爬蟲和某些情況下的 favicon 解析至關重要
   metadataBase: new URL(productionDomain),
   title: siteTitle,
   description: siteDescription,
+  alternates: {
+    canonical: canonicalUrl,
+    languages: { 'zh-TW': canonicalUrl },
+  },
   icons: {
     icon: [
       { url: faviconSvgUrl, type: 'image/svg+xml' },
@@ -73,7 +150,7 @@ export const metadata: Metadata = {
     // creator: '@您的Twitter帳號', // 可選
   },
   keywords: ['PIRLS', '閱讀素養', '題目生成', '教育科技', 'AI輔助教學', '繁體中文', '台灣適用', '圖片轉文字', '自動出題'],
-  authors: [{ name: '桃園市石門國小資訊組 阿凱老師', url: 'https://www.smes.tyc.edu.tw/' }],
+  authors: [{ name: '阿凱老師（桃園市龍潭區石門國民小學）', url: 'https://cagoooo.github.io/Akai/' }],
 };
 
 // App 內建瀏覽器防護（標準程式碼，一字不改；見 skill inapp-browser-oauth-escape）
@@ -147,9 +224,64 @@ export default function RootLayout({
       <head>
         {/* 🛡️ App 內建瀏覽器防護：Google 登入在 LINE／FB 內建瀏覽器會被擋（403 disallowed_useragent） */}
         <script dangerouslySetInnerHTML={{ __html: IN_APP_BROWSER_GUARD }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(pirlsJsonLd) }}
+        />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         {children}
+        <section
+          aria-labelledby="pirls-faq-title"
+          className="mx-auto max-w-5xl px-4 pb-10 pt-2"
+        >
+          <div className="rounded-2xl border border-stone-300/80 bg-white/90 p-6 shadow-sm">
+            <h2 id="pirls-faq-title" className="text-lg font-extrabold text-stone-900">
+              PIRLS 閱讀理解出題常見問題（FAQ）
+            </h2>
+            <div className="mt-3 divide-y divide-stone-200">
+              {PIRLS_FAQS.map((item) => (
+                <details key={item.q} open className="py-3">
+                  <summary className="cursor-pointer text-base font-bold text-stone-900">
+                    {item.q}
+                  </summary>
+                  <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
+                    {item.a}
+                  </p>
+                </details>
+              ))}
+            </div>
+            <p className="mt-4 text-sm font-semibold text-stone-700">
+              延伸資源：
+              <a
+                href="https://cagoooo.github.io/Akai/blog/pirls-87-questioncraft-rewrite/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-1 underline underline-offset-4"
+              >
+                #87 完整使用教學
+              </a>
+              {' · '}
+              <a
+                href="https://cagoooo.github.io/pagamo-ntpc-1202/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4"
+              >
+                PaGamO 出題研習簡報
+              </a>
+              {' · '}
+              <a
+                href="https://cagoooo.github.io/Akai/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4"
+              >
+                阿凱老師教育科技創新專區
+              </a>
+            </p>
+          </div>
+        </section>
         <Toaster />
         {/* B.18: SW 自動更新版本機制 */}
         <VersionUpdateBanner />

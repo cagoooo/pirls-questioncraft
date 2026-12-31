@@ -1,0 +1,14 @@
+# PIRLS 閱讀理解生成站 PRO
+
+> 桃園市龍潭區石門國民小學阿凱老師打造的免費 AI 閱讀素養出題工具：上傳課文或圖片截圖，一鍵產出對應 PIRLS 四層次理解的選擇題與解析，支援 PDF／Excel 匯出與 PaGamO 匯入。
+
+## 核心入口
+- 官方工具：https://cagoooo.github.io/pirls-questioncraft/
+- 教學長文：https://cagoooo.github.io/Akai/blog/pirls-87-questioncraft-rewrite/
+- 阿凱專區 #87 工具頁：https://cagoooo.github.io/Akai/tool/87/
+- PaGamO 出題效率翻倍研習簡報：https://cagoooo.github.io/pagamo-ntpc-1202/
+
+## 主要特色
+- 對應 PIRLS 四層次（提取訊息、推論訊息、詮釋整合、比較評估）自動出題與答後講解
+- 支援貼文字、上傳圖片或直接貼上課本截圖，並可搭配 Chrome 擴充套件抓網頁與 YouTube 影片
+- 一鍵匯出紙本測驗 PDF 與 Excel 題庫，方便匯入 PaGamO 派發任務
