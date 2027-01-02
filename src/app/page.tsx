@@ -14,7 +14,16 @@ import { ShareDialog } from '@/components/ShareDialog';
 import { HelpDialog } from '@/components/HelpDialog';
 import { SpotlightTour, type TourStep } from '@/components/SpotlightTour';
 import { BobaCupIcon, BobaFloatingButton, BobaSupportDialog, type BobaSource } from '@/components/BobaSupport';
-import { ExtensionGuideCard, ExtensionBanner, LastOneHint, localGuideMessage, quotaGuideKind, type QuotaGuide } from '@/components/ExtensionGuideCard';
+import {
+  ExtensionGuideCard,
+  ExtensionBanner,
+  LastOneHint,
+  localGuideMessage,
+  quotaGuideKind,
+  GEMINI_SKILL_SHARE_URL,
+  GEMINI_SKILL_TOAST,
+  type QuotaGuide,
+} from '@/components/ExtensionGuideCard';
 import { NeoCard, PillBtn, Star, Squiggle, Spark, PIRLS_LEVEL_META, type PirlsLevel } from '@/components/Neo';
 import {
   generatePirlsQuestions,
@@ -207,7 +216,7 @@ const HOME_TOUR_STEPS: TourStep[] = [
     selector: '[data-tour="step5-nav"]',
     badge: 'STEP 05 · 工具列',
     title: '隨時回看教學或裝擴充套件',
-    desc: '想無限次數出題可免費安裝「Chrome 擴充套件」；隨時點「📖 使用說明」就能重新打開指南或聚光燈導覽！',
+    desc: '想無限次數出題可點「✨ Gemini 技能」一鍵加入自己帳號（免下載免金鑰），或免費安裝「🧩 Chrome 擴充套件」；隨時點「📖 使用說明」就能重開指南或導覽！',
     color: 'bg-sky',
     block: 'start',
   },
@@ -486,7 +495,7 @@ export default function PIRLSQuestionCraftPage() {
             if (!q) return 'PIRLS 題目已生成。';
             return q.dailyRemaining > 0
               ? `PIRLS 題目已生成。今天還可以出題 ${q.dailyRemaining} 次。`
-              : 'PIRLS 題目已生成。今天的共用次數用完了，想再出題可以改用 Chrome 擴充套件。';
+              : 'PIRLS 題目已生成。今天的共用次數用完了，想再出題可以一鍵加入 Gemini 技能或改用 Chrome 擴充套件。';
           })(),
           className: 'bg-sage border-sage-deep text-ink',
         });
@@ -501,11 +510,17 @@ export default function PIRLSQuestionCraftPage() {
       const errorMessage = err.message || '發生未知錯誤，請稍後再試。';
       const guideKind = quotaGuideKind(err?.code);
       if (guideKind) {
-        setQuotaGuide({ kind: guideKind, message: errorMessage, extensionUrl: err.extensionUrl, reviewUrl: err.reviewUrl });
+        setQuotaGuide({
+          kind: guideKind,
+          message: errorMessage,
+          extensionUrl: err.extensionUrl,
+          reviewUrl: err.reviewUrl,
+          skillUrl: err.skillUrl,
+        });
         setMyQuota((prev) => prev && (guideKind === 'pool' ? { ...prev, poolAvailable: false } : { ...prev, dailyRemaining: 0 }));
         toast({
           title: guideKind === 'pool' ? '本月共用額度用完了' : '今天的共用次數用完了',
-          description: '可以改用 Chrome 擴充套件繼續出題，說明在下方。',
+          description: '可以一鍵加入 Gemini 技能或改用 Chrome 擴充套件繼續出題，說明在下方。',
         });
       } else {
         setError(errorMessage);
@@ -736,6 +751,21 @@ export default function PIRLSQuestionCraftPage() {
               </PillBtn>
             </Link>
             <a
+              href={GEMINI_SKILL_SHARE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                trackGuideClick('hero', 'skill');
+                toast({ ...GEMINI_SKILL_TOAST });
+              }}
+              title="點開自動跳轉至 Gemini，免下載 ZIP、免上傳、免金鑰，一鍵加入成為老師自己的出題技能"
+            >
+              <PillBtn color="bg-sage" sm className="!px-3.5">
+                <span aria-hidden>✨</span>
+                <span className="font-extrabold whitespace-nowrap">Gemini 技能</span>
+              </PillBtn>
+            </a>
+            <a
               href="https://cagoooo.github.io/Akai/?wish=1"
               target="_blank"
               rel="noopener noreferrer"
@@ -779,72 +809,102 @@ export default function PIRLSQuestionCraftPage() {
             <Star size={20} color="#F0A6B5" className="hidden md:block absolute bottom-20 right-[260px] animate-pirls-bob [animation-delay:0.5s]" />
             <Spark size={22} color="#3D2E1E" className="hidden md:block absolute top-[200px] right-12 animate-pirls-bob [animation-delay:0.8s]" />
 
-            <div className="relative z-[2] max-w-[52rem] 2xl:max-w-[calc(100%-28rem)]">
-              <span className="inline-flex items-center gap-2 bg-cream border-neo rounded-full px-3.5 py-1.5 text-sm font-bold mb-5">
-                <Sparkles className="h-3.5 w-3.5" />
-                AI 自動出題 · 三步驟完成
-              </span>
-              <h1 className="m-0 font-extrabold tracking-tight leading-[1.05] text-[2.5rem] sm:text-[3.25rem] md:text-[3.75rem]">
-                把任何文章，<br />
-                變成
-                <span
-                  className="relative inline-block px-1.5"
-                  style={{ background: 'linear-gradient(180deg, transparent 60%, #F5C9A8 60%)' }}
-                >
-                  會讀得懂
-                  <Squiggle color="#E89B7B" className="absolute -bottom-2.5 left-2" />
+            <div className="relative z-[2] 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_26rem] 2xl:items-center 2xl:gap-8">
+              <div className="max-w-[52rem]">
+                <span className="inline-flex items-center gap-2 bg-cream border-neo rounded-full px-3.5 py-1.5 text-sm font-bold mb-5">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  AI 自動出題 · 三步驟完成
                 </span>
-                的題目。
-              </h1>
-              <p className="mt-4 text-[1rem] sm:text-[1.125rem] leading-[1.7] text-ink-soft max-w-[42rem]">
-                上傳一張課文照片或貼上一段文字，AI 會依據 PIRLS 國際閱讀素養架構，自動為您設計選擇題、干擾選項與詳細解析。
-              </p>
-              <div className="flex gap-2.5 mt-6 sm:mt-7 flex-wrap">
-                {[
-                  { n: 1, t: '提供素材', c: 'bg-peach' },
-                  { n: 2, t: '選擇規格', c: 'bg-sage' },
-                  { n: 3, t: '一鍵生成', c: 'bg-sky' },
-                ].map((s) => (
-                  <div
-                    key={s.n}
-                    className="flex items-center gap-2.5 bg-card border-neo rounded-full pl-2 pr-4 py-2 text-sm font-bold shadow-neo-sm"
+                <h1 className="m-0 font-extrabold tracking-tight leading-[1.05] text-[2.5rem] sm:text-[3.25rem] md:text-[3.75rem]">
+                  把任何文章，<br />
+                  變成
+                  <span
+                    className="relative inline-block px-1.5"
+                    style={{ background: 'linear-gradient(180deg, transparent 60%, #F5C9A8 60%)' }}
                   >
-                    <div className={cn('w-7 h-7 rounded-full border-neo flex items-center justify-center font-extrabold text-sm', s.c)}>
-                      {s.n}
+                    會讀得懂
+                    <Squiggle color="#E89B7B" className="absolute -bottom-2.5 left-2" />
+                  </span>
+                  的題目。
+                </h1>
+                <p className="mt-4 text-[1rem] sm:text-[1.125rem] leading-[1.7] text-ink-soft max-w-[42rem]">
+                  上傳一張課文照片或貼上一段文字，AI 會依據 PIRLS 國際閱讀素養架構，自動為您設計選擇題、干擾選項與詳細解析。
+                </p>
+                <div className="flex gap-2.5 mt-6 sm:mt-7 flex-wrap">
+                  {[
+                    { n: 1, t: '提供素材', c: 'bg-peach' },
+                    { n: 2, t: '選擇規格', c: 'bg-sage' },
+                    { n: 3, t: '一鍵生成', c: 'bg-sky' },
+                  ].map((s) => (
+                    <div
+                      key={s.n}
+                      className="flex items-center gap-2.5 bg-card border-neo rounded-full pl-2 pr-4 py-2 text-sm font-bold shadow-neo-sm"
+                    >
+                      <div className={cn('w-7 h-7 rounded-full border-neo flex items-center justify-center font-extrabold text-sm', s.c)}>
+                        {s.n}
+                      </div>
+                      {s.t}
                     </div>
-                    {s.t}
-                  </div>
-                ))}
-                {!generatedQuestionsOutput && !isLoading && (
-                  <button
-                    type="button"
-                    onClick={() => setIsTourOpen(true)}
-                    className="inline-flex items-center gap-1.5 bg-lemon hover:bg-lemon/85 border-neo rounded-full px-4 py-2 text-sm font-extrabold text-ink shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0"
-                  >
-                    <span aria-hidden>🔦</span> 互動聚光燈導覽
-                  </button>
-                )}
+                  ))}
+                  {!generatedQuestionsOutput && !isLoading && (
+                    <button
+                      type="button"
+                      onClick={() => setIsTourOpen(true)}
+                      className="inline-flex items-center gap-1.5 bg-lemon hover:bg-lemon/85 border-neo rounded-full px-4 py-2 text-sm font-extrabold text-ink shadow-neo-sm neo-press hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0"
+                    >
+                      <span aria-hidden>🔦</span> 互動聚光燈導覽
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
 
-            {/* 大螢幕（≥1536px）：右側放 Chrome 擴充套件介紹卡；筆電寬度會擠到標題，所以不顯示 */}
-            {/* 外層負責垂直置中、內層卡片負責滑鼠浮起：兩個都用 transform，分開才不會互相蓋掉 */}
-            <div className="hidden 2xl:flex items-center absolute inset-y-0 right-12 z-[2] pointer-events-none">
-            <Link
-              href="/extension/"
-              onClick={() => trackGuideClick('hero', 'install')}
-              className="pointer-events-auto flex flex-col gap-3 w-[25rem] bg-card border-neo rounded-[22px] shadow-neo-lg p-6 text-ink no-underline neo-hover-lift"
-            >
-              <span className="self-start inline-flex items-center gap-1.5 bg-sky border-neo rounded-full px-3 py-1 text-sm font-extrabold">🧩 Chrome 擴充套件・已上架商店</span>
-              <span className="text-[1.375rem] font-extrabold leading-snug">在任何網頁截圖或讀全文，<br />一分鐘變成 PIRLS 題組</span>
-              <span className="flex flex-col gap-1.5 text-base">
-                <span>📷 電子書、PDF 截圖就能出題</span>
-                <span>📖 部落格、新聞一鍵讀全文</span>
-                <span>🚀 一鍵送到 PaGamO 題庫</span>
-                <span>🔄 從商店安裝，Chrome 自動更新</span>
-              </span>
-              <span className="self-start inline-flex items-center gap-1.5 bg-lemon border-neo rounded-full px-4 py-2 text-base font-extrabold shadow-neo-sm mt-1">免費加到 Chrome・看安裝說明 →</span>
-            </Link>
+              {/* 大螢幕（≥1536px）：右側放 Chrome 擴充套件 ＋ 一鍵 Gemini 技能介紹卡 */}
+              <div className="hidden 2xl:flex flex-col gap-3 w-full bg-card border-neo rounded-[22px] shadow-neo-lg p-5 text-ink">
+                <div className="flex flex-col gap-2.5">
+                  <span className="self-start inline-flex items-center gap-1.5 bg-sky border-neo rounded-full px-3 py-0.5 text-xs font-extrabold">
+                    🧩 Chrome 擴充套件・已上架商店
+                  </span>
+                  <div className="text-[1.2rem] font-extrabold leading-snug">
+                    在任何網頁截圖或讀全文，<br />一分鐘變 PIRLS 題組
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-sm font-semibold text-ink-soft">
+                    <span>📷 電子書／PDF 截圖出題</span>
+                    <span>📖 網頁新聞一鍵讀全文</span>
+                    <span>🚀 一鍵送到 PaGamO</span>
+                    <span>🔄 商店安裝自動更新</span>
+                  </div>
+                  <Link
+                    href="/extension/"
+                    onClick={() => trackGuideClick('hero', 'install')}
+                    className="self-start inline-flex items-center gap-1.5 bg-lemon border-neo rounded-full px-4 py-1.5 text-sm font-extrabold text-ink no-underline shadow-neo-sm neo-press hover:-translate-y-px hover:shadow-neo whitespace-nowrap"
+                  >
+                    免費加到 Chrome・看說明 →
+                  </Link>
+                </div>
+
+                <div className="border-t border-dashed border-ink/35 pt-3 flex flex-col gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1 bg-sage border-neo rounded-full px-2.5 py-0.5 text-xs font-extrabold">
+                      ✨ Gemini 技能・免下載免金鑰
+                    </span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-ink-soft m-0">
+                    不用下載 ZIP 或上傳檔案，點分享連結自動跳轉，立刻變成老師自己的 Gemini 出題技能！
+                  </p>
+                  <a
+                    href={GEMINI_SKILL_SHARE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      trackGuideClick('hero', 'skill');
+                      toast({ ...GEMINI_SKILL_TOAST });
+                    }}
+                    className="self-start inline-flex items-center gap-1.5 bg-sage border-neo rounded-full px-4 py-1.5 text-sm font-extrabold text-ink no-underline shadow-neo-sm neo-press hover:-translate-y-px hover:shadow-neo whitespace-nowrap"
+                  >
+                    ✨ 一鍵加入我的 Gemini →
+                  </a>
+                </div>
+              </div>
             </div>
           </NeoCard>
         )}

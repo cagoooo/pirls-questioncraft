@@ -19,7 +19,7 @@ export const GUIDE_SOURCES = [
   'boba-ext',
 ] as const;
 
-/** 點了哪個按鈕：商店頁、評論頁、安裝說明、下載 Gemini 技能、技能教學、珍奶打開說明窗、珍奶前往 BobaMe */
+/** 點了哪個按鈕：商店頁、評論頁、安裝說明、一鍵加入 Gemini 技能、題組下載器／教學、珍奶打開說明窗、珍奶前往 BobaMe */
 export const GUIDE_TARGETS = [
   'store',
   'review',

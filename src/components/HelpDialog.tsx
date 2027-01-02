@@ -21,6 +21,9 @@ import {
   FileText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { GEMINI_SKILL_SHARE_URL, GEMINI_SKILL_TOAST } from '@/lib/geminiSkill';
+import { trackGuideClick } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 
 /**
  * 操作使用步驟 Dialog — 2026-12-26 全面重設計：
@@ -75,7 +78,7 @@ const STEPS: Step[] = [
     highlights: [
       '完成中間「我不是機器人」小框，再點珊瑚紅大按鈕即可開始生成',
       'AI 約 15～25 秒完成四層次選擇題、干擾選項、閱讀引導與答案依據',
-      '若每天 3 次用完，可免費安裝「Chrome 擴充套件」或「Gemini 技能」無限繼續出題',
+      '若每天 3 次用完，可點「✨ Gemini 技能」一鍵加入自己帳號（免下載免金鑰），或免費裝「Chrome 擴充套件」無限出題',
     ],
     tip: '出題失敗不會扣除當日次數；學生作答完全不需要登入 Google 帳號。',
     color: 'bg-sky',
@@ -126,6 +129,7 @@ const AUTO_OPEN_DELAY_MS = 700;
 export function HelpDialog({ trigger, onStartTour, onTrySample }: HelpDialogProps) {
   const [open, setOpen] = React.useState(false);
   const [activeStep, setActiveStep] = React.useState(0);
+  const { toast } = useToast();
 
   // 首次訪問自動彈出 — 之後關掉就再也不會自動彈，但仍可從 TopNav 按鈕手動打開
   React.useEffect(() => {
@@ -328,12 +332,28 @@ export function HelpDialog({ trigger, onStartTour, onTrySample }: HelpDialogProp
               </ul>
 
               {/* 該步驟專屬小撇步 */}
-              <div className="rounded-[16px] border border-dashed border-ink/50 bg-lemon/45 px-4 py-3 flex items-start gap-2.5">
-                <Lightbulb className="h-5 w-5 text-ink shrink-0 mt-0.5" />
-                <p className="text-sm sm:text-base text-ink leading-relaxed">
-                  <b>老師小撇步：</b>
-                  {current.tip}
-                </p>
+              <div className="rounded-[16px] border border-dashed border-ink/50 bg-lemon/45 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 flex-1 min-w-[14rem]">
+                  <Lightbulb className="h-5 w-5 text-ink shrink-0 mt-0.5" />
+                  <p className="text-sm sm:text-base text-ink leading-relaxed m-0">
+                    <b>老師小撇步：</b>
+                    {current.tip}
+                  </p>
+                </div>
+                {activeStep === 2 && (
+                  <a
+                    href={GEMINI_SKILL_SHARE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      trackGuideClick('hero', 'skill');
+                      toast({ ...GEMINI_SKILL_TOAST });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border-neo bg-sage hover:bg-sage/90 px-3.5 py-1.5 text-sm font-extrabold text-ink no-underline shadow-neo-sm neo-press whitespace-nowrap shrink-0"
+                  >
+                    ✨ 一鍵加入 Gemini 技能 →
+                  </a>
+                )}
               </div>
             </div>
 

@@ -8,6 +8,7 @@ import changelog from '../../../extension/CHANGELOG.json';
 import { NeoCard } from '@/components/Neo';
 import { PirlsLogo } from '@/components/PirlsLogo';
 import { BobaFloatingWidget, BobaInlineButton } from '@/components/BobaSupport';
+import { GEMINI_SKILL_SHARE_URL } from '@/lib/geminiSkill';
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 const STORE_URL = 'https://chromewebstore.google.com/detail/cfbehdinangicblpbnockoofeccmoidp';
@@ -125,7 +126,13 @@ export default function ExtensionGuidePage() {
             <Step n={1} title="用 Chrome 打開商店頁">
               <p>按下面的按鈕，會打開「Chrome 線上應用程式商店」裡的<b>「PIRLS 閱讀題組小幫手」</b>頁面。</p>
               <p><a href={STORE_URL} {...ext} className={`${pill} bg-sage px-5 py-2.5 text-[1.0625rem]`}>🛒 打開商店頁</a></p>
-              <p className="text-[1rem] text-muted-foreground">請用電腦版 Chrome 打開；手機、平板不能安裝擴充套件。</p>
+              <p className="text-[1rem] text-muted-foreground">
+                請用電腦版 Chrome 打開；手機、平板不能安裝擴充套件，可直接改用{' '}
+                <a href={GEMINI_SKILL_SHARE_URL} {...ext} className="text-sky-deep font-bold underline">
+                  ✨ 一鍵加入 Gemini 技能（免下載、免安裝）
+                </a>
+                。
+              </p>
             </Step>
             <Step n={2} title="按「加到 Chrome」">
               <p>按商店頁右上角藍色的「<b>加到 Chrome</b>」，跳出確認視窗時按「<b>新增擴充功能</b>」。</p>
@@ -207,7 +214,7 @@ export default function ExtensionGuidePage() {
         <NeoCard className="mt-6 p-6 sm:p-8" id="faq">
           <h2 className="text-2xl font-extrabold">❓ 常見問題</h2>
           <Faq items={[
-            ['學校電腦打不開商店，或「加到 Chrome」按不下去', '學校的電腦管理設定可能限制安裝擴充套件，請洽資訊組協助開放。在那之前可以先用本網站的網站版出題。'],
+            ['學校電腦打不開商店，或「加到 Chrome」按不下去', <>學校的電腦管理設定可能限制安裝擴充套件，請洽資訊組協助開放。在那之前，除了使用本網站版，也可以直接點 <a href={GEMINI_SKILL_SHARE_URL} {...ext} className="text-sky-deep font-bold underline">✨ 一鍵加入 Gemini 技能</a>（免下載、免裝擴充套件、免申請金鑰），馬上變成自己的 Gemini 出題技能！</>],
             ['以前用 ZIP 裝過，要怎麼換成商店版？', <>到 <code className={code}>chrome://extensions</code> 把舊的（手動安裝的那個）移除，再從商店「加到 Chrome」，重新貼一次金鑰。兩個版本是不同的擴充套件，金鑰不會自動搬過去，也不要兩個同時開著。</>],
             ['家裡、另一台電腦也想用', '每台電腦的 Chrome 都要加一次。如果 Chrome 有登入同步，小幫手可能會自動出現在另一台電腦，但金鑰不會同步，要再貼一次。'],
             ['PaGamO 找不到上傳 Excel 的地方', <>請確認帳號<b>已開通 PaGamO 教師權限</b>，而且進的是您任教學段的世界（<a href="https://helpcenter.pagamo.org/tc/%E6%95%99%E5%B8%AB%E6%AC%8A%E9%99%90%E7%94%B3%E8%AB%8B%E9%96%8B%E9%80%9A" target="_blank" rel="noopener noreferrer" className="text-sky-deep underline">開通說明</a>）。教師後台要用電腦瀏覽器開，不是 PaGamO App。路徑：教師後台 → 個人題庫管理 → 新增題目 → 批量上傳。</>],

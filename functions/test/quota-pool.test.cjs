@@ -10,6 +10,7 @@ const {
   POOL_EXHAUSTED_MESSAGE,
   dailyLimitMessage,
   EXTENSION_REVIEW_URL,
+  GEMINI_SKILL_SHARE_URL,
   DEFAULT_BUDGET_TWD,
 } = require('../lib/quota-pool');
 
@@ -49,15 +50,23 @@ test('通知門檻：跨過 8 成通知一次、跨過上限通知一次', () =>
   assert.equal(crossedThreshold(0, 1, 0), null);
 });
 
-test('引導訊息：提到 Chrome 擴充套件、Gemini 技能、自己的免費金鑰、五星好評', () => {
+test('引導訊息：提到 Chrome 擴充套件、一鍵加入 Gemini 技能（免下載）、自己的免費金鑰、五星好評', () => {
   for (const msg of [POOL_EXHAUSTED_MESSAGE, dailyLimitMessage(3)]) {
     assert.match(msg, /Chrome 擴充套件/);
     assert.match(msg, /Gemini 技能「PaGamO 閱讀題組」/);
+    assert.match(msg, /分享連結/);
+    assert.match(msg, /免下載/);
+    assert.doesNotMatch(msg, /下載我們做好的 Gemini 技能/);
+    assert.doesNotMatch(msg, /SKILL\.md/i);
     assert.match(msg, /免費 Gemini 金鑰/);
     assert.match(msg, /五星好評/);
   }
   assert.match(dailyLimitMessage(3), /今天的 3 次/);
   assert.match(EXTENSION_REVIEW_URL, /^https:\/\/chromewebstore\.google\.com\/detail\/cfbehdinangicblpbnockoofeccmoidp\/reviews$/);
+  assert.equal(
+    GEMINI_SKILL_SHARE_URL,
+    'https://gemini.google.com/customize/skills/d/13No5p6IcUo7m-9SW-Bw-U5rS6SoT0Z9b?usp=sharing'
+  );
 });
 
 const { guideClickEvent } = require('../lib/guide-click');

@@ -11,9 +11,12 @@ test('原本的擴充套件按鈕照常計數', () => {
   assert.equal(guideClickEvent('banner', 'install'), 'guide-banner-install');
 });
 
-test('新增：下載 Gemini 技能、看技能安裝教學', () => {
+test('新增：一鍵加入 Gemini 技能、開啟題組下載器／技能教學', () => {
   assert.equal(guideClickEvent('daily', 'skill'), 'guide-daily-skill');
   assert.equal(guideClickEvent('pool', 'skill-guide'), 'guide-pool-skill-guide');
+  assert.equal(guideClickEvent('hero', 'skill'), 'guide-hero-skill');
+  assert.equal(guideClickEvent('banner', 'skill'), 'guide-banner-skill');
+  assert.equal(guideClickEvent('last-one', 'skill'), 'guide-last-one-skill');
 });
 
 test('新增：教師端珍奶贊助各入口點擊（開說明窗與前往 BobaMe）', () => {

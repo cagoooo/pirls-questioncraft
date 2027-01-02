@@ -439,7 +439,7 @@ export default function AdminPage() {
                 ['daily', '今天 3 次用完的引導卡'],
                 ['pool', '本月共用額度用完的引導卡'],
                 ['last-one', '剩最後 1 次的提醒'],
-                ['banner', '首頁筆電寬度橫幅'],
+                ['banner', '首頁精簡橫幅'],
                 ['hero', '首頁大螢幕介紹卡'],
               ];
               const n = (src: string, t: string) => gc[`guide-${src}-${t}`] ?? 0;
@@ -476,8 +476,8 @@ export default function AdminPage() {
                               <th className="py-2.5 px-2 font-extrabold text-right whitespace-nowrap">加到 Chrome</th>
                               <th className="py-2.5 px-2 font-extrabold text-right whitespace-nowrap">五星好評</th>
                               <th className="py-2.5 px-2 font-extrabold text-right whitespace-nowrap">安裝說明</th>
-                              <th className="py-2.5 px-2 font-extrabold text-right whitespace-nowrap">下載技能</th>
-                              <th className="py-2.5 pl-2 font-extrabold text-right whitespace-nowrap">技能教學</th>
+                              <th className="py-2.5 px-2 font-extrabold text-right whitespace-nowrap">一鍵裝技能</th>
+                              <th className="py-2.5 pl-2 font-extrabold text-right whitespace-nowrap">下載器／教學</th>
                             </tr>
                           </thead>
                           <tbody>

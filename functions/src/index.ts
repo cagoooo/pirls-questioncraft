@@ -35,6 +35,7 @@ import {
   dailyLimitMessage,
   EXTENSION_STORE_URL,
   EXTENSION_REVIEW_URL,
+  GEMINI_SKILL_SHARE_URL,
   type TokenUsage,
 } from './quota-pool';
 import {
@@ -270,6 +271,7 @@ function withProtection(
           code: POOL_EXHAUSTED_CODE,
           extensionUrl: EXTENSION_STORE_URL,
           reviewUrl: EXTENSION_REVIEW_URL,
+          skillUrl: GEMINI_SKILL_SHARE_URL,
           resetAt: pool.resetAt,
         });
         return;
@@ -296,6 +298,7 @@ function withProtection(
           code: DAILY_LIMIT_CODE,
           extensionUrl: EXTENSION_STORE_URL,
           reviewUrl: EXTENSION_REVIEW_URL,
+          skillUrl: GEMINI_SKILL_SHARE_URL,
           resetAt: daily.resetAt,
         });
         return;
@@ -351,8 +354,8 @@ async function settlePool(usages: TokenUsage[]) {
           icon: '🧭',
           label: '接下來',
           value: r.notify === 100
-            ? '老師按出題會看到「改用 Chrome 擴充套件＋五星好評」的引導，下個月 1 日自動恢復'
-            : '用完後會引導老師改用 Chrome 擴充套件',
+            ? '老師按出題會看到「Chrome 擴充套件／一鍵加入 Gemini 技能」引導，下個月 1 日自動恢復'
+            : '用完後會引導老師改用 Chrome 擴充套件或一鍵加入 Gemini 技能',
         },
       ],
       footerNote: '想加碼：Firestore appConfig/quotaPool 的 budgetTwd 改大即可（1 分鐘內生效）',

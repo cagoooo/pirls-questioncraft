@@ -44,10 +44,17 @@ interface ApiErr {
   code?: string;
   extensionUrl?: string;
   reviewUrl?: string;
+  skillUrl?: string;
 }
 
 /** postJSON 丟出的錯誤：帶 HTTP 狀態碼與後端的錯誤代碼 */
-export type ApiError = Error & { status?: number; code?: string; extensionUrl?: string; reviewUrl?: string };
+export type ApiError = Error & {
+  status?: number;
+  code?: string;
+  extensionUrl?: string;
+  reviewUrl?: string;
+  skillUrl?: string;
+};
 type ApiRes<T> = ApiOk<T> | ApiErr;
 
 async function postJSON<T>(endpoint: string, body: unknown, onJson?: (json: any) => void): Promise<T> {
@@ -71,6 +78,7 @@ async function postJSON<T>(endpoint: string, body: unknown, onJson?: (json: any)
       err.code = json.code;
       err.extensionUrl = json.extensionUrl;
       err.reviewUrl = json.reviewUrl;
+      err.skillUrl = json.skillUrl;
     }
     throw err;
   }

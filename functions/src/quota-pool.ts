@@ -30,21 +30,24 @@ export const USD_TO_TWD = 32;
 /** 給前端的引導連結 */
 export const EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/cfbehdinangicblpbnockoofeccmoidp';
 export const EXTENSION_REVIEW_URL = `${EXTENSION_STORE_URL}/reviews`;
+/** 2027-01-02：Gemini 技能「PaGamO 閱讀題組」原生一鍵分享連結（免下載、免上傳、免金鑰） */
+export const GEMINI_SKILL_SHARE_URL =
+  'https://gemini.google.com/customize/skills/d/13No5p6IcUo7m-9SW-Bw-U5rS6SoT0Z9b?usp=sharing';
 
 export const POOL_EXHAUSTED_CODE = 'quota/pool-exhausted';
-// 2026-11-26：用完訊息同時推薦兩條路：Chrome 擴充套件、Gemini 技能「PaGamO 閱讀題組」
+// 2027-01-02：用完訊息同時推薦兩條路：Chrome 擴充套件、一鍵加入 Gemini 技能「PaGamO 閱讀題組」
 export const POOL_EXHAUSTED_MESSAGE =
   '開發者提供的本月共用額度池已經用完了，下個月 1 日（台北時間）會重新開放。現在有兩種免費的方法可以繼續出題：' +
   '一是改用我們開發的 Chrome 擴充套件「PIRLS 閱讀題組小幫手」，用你自己的免費 Gemini 金鑰；' +
-  '二是下載我們做好的 Gemini 技能「PaGamO 閱讀題組」，裝進學校帳號的 Gemini，不用申請金鑰。' +
+  '二是點一下分享連結，把我們做好的 Gemini 技能「PaGamO 閱讀題組」一鍵加入自己的 Gemini，免下載、免上傳、不用申請金鑰。' +
   '用得順手的話，也請到商店給我們五星好評 ⭐⭐⭐⭐⭐，讓更多老師知道這個工具！';
 
-/** 今天的次數用完時：一樣引導改用擴充套件或 Gemini 技能（讓老師早點習慣不靠共用額度出題） */
+/** 今天的次數用完時：一樣引導改用擴充套件或一鍵加入 Gemini 技能（讓老師早點習慣不靠共用額度出題） */
 export const DAILY_LIMIT_CODE = 'quota/daily-limit';
 export function dailyLimitMessage(limit: number): string {
   return `你今天的 ${limit} 次共用出題已經用完了，明天（台北時間午夜後）會再給你 ${limit} 次。` +
     '想現在繼續出題，有兩種免費的方法：一是改用我們開發的 Chrome 擴充套件「PIRLS 閱讀題組小幫手」，用你自己的免費 Gemini 金鑰，次數不受限制；' +
-    '二是下載我們做好的 Gemini 技能「PaGamO 閱讀題組」，裝進學校帳號的 Gemini，不用申請金鑰。' +
+    '二是點一下分享連結，把我們做好的 Gemini 技能「PaGamO 閱讀題組」一鍵加入自己的 Gemini，免下載、免上傳、不用申請金鑰。' +
     '用得順手的話，也請到商店給我們五星好評 ⭐⭐⭐⭐⭐，讓更多老師知道這個工具！';
 }
 
